@@ -6,6 +6,17 @@ values ('00000000-0000-4000-8000-000000000001', 'คลินิกตัวอ�
 
 insert into public.queue_policy (clinic_id) values ('00000000-0000-4000-8000-000000000001');
 
+-- receipt header (fictitious) and price list; the self-pay payer is created by a trigger
+update public.clinics set legal_name = 'คลินิกตัวอย่าง (ข้อมูลสมมติ)', address = '99 ถนนตัวอย่าง ตำบลตัวอย่าง อำเภอเมือง',
+  phone = '000-000-0000', license_no = 'ตัวอย่าง-00000' where id = '00000000-0000-4000-8000-000000000001';
+insert into public.services (clinic_id, code, name, category, price)
+select '00000000-0000-4000-8000-000000000001', * from (values
+ ('DRESS-S','ทำแผลเล็ก','procedure',150),('DRESS-L','ทำแผลใหญ่','procedure',300),('INJ','ฉีดยา (ค่าบริการ)','procedure',100),
+ ('NEB','พ่นยา','procedure',200),('STITCH','เย็บแผล','procedure',500),('DTX','ตรวจน้ำตาลปลายนิ้ว','lab',60),
+ ('CBC','ตรวจความสมบูรณ์ของเลือด (CBC)','lab',200),('UA','ตรวจปัสสาวะ','lab',150),('CERT','ใบรับรองแพทย์','cert',100),
+ ('CERT-W','ใบรับรองแพทย์ทำงาน (5 โรค)','cert',200),('GAUZE','ชุดทำแผลกลับบ้าน','supply',80)
+) as s(code,name,category,price);
+
 insert into public.drug_groups (code, name) values
  ('penicillin','กลุ่ม Penicillin'),('cephalosporin','กลุ่ม Cephalosporin'),('macrolide','กลุ่ม Macrolide'),
  ('quinolone','กลุ่ม Quinolone'),('nsaid','กลุ่ม NSAIDs'),('sulfa','กลุ่ม Sulfonamide'),

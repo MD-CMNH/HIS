@@ -90,16 +90,98 @@ export interface Alert { level: 'hard' | 'soft' | 'info'; message: string }
 
 export interface Bill {
   id: string
+  clinic_id: string
   visit_id: string
   receipt_no: string
   total: number
   covered: number
+  discount: number
+  discount_reason: string | null
   copay: number
+  paid: number
+  debt_note: string | null
   method: string
+  payer_id: number | null
+  payer_ref: string | null
+  by: string | null
+  at: string
+  voided_at: string | null
+  void_reason: string | null
+  claim_state: ClaimState | null
+  claim_ref: string | null
+  claim_at: string | null
+}
+
+export type Category = 'consult' | 'drug' | 'procedure' | 'lab' | 'xray' | 'supply' | 'cert' | 'other'
+export type PayMethod = 'cash' | 'transfer' | 'card'
+export type ClaimState = 'pending' | 'submitted' | 'paid' | 'rejected'
+export type PayerKind = 'self' | 'sso' | 'ucs' | 'ofc' | 'company' | 'insurer'
+
+export interface BillItem { id: number; description: string; qty: number; unit_price: number; category: Category; covered: number }
+
+export interface Payment {
+  id: number
+  bill_id: string
+  shift_id: number | null
+  method: PayMethod
+  kind: 'pay' | 'refund'
+  amount: number
+  tendered: number | null
+  ref: string | null
   at: string
 }
 
-export interface BillItem { id: number; description: string; qty: number; unit_price: number }
+export interface Service { id: number; code: string; name: string; category: Exclude<Category, 'consult' | 'drug'>; price: number; active: boolean }
+export interface Payer { id: number; name: string; kind: PayerKind; copay_fixed: number; visit_cap: number | null; active: boolean }
+export interface Coverage { payer_id: number; category: Category; pct: number }
+export interface Charge { id: number; visit_id: string; service_id: number; qty: number; unit_price: number }
+
+export interface Clinic {
+  id: string
+  name: string
+  consult_fee: number
+  legal_name: string | null
+  address: string | null
+  phone: string | null
+  tax_id: string | null
+  license_no: string | null
+  receipt_note: string | null
+  discount_max_pct: number
+}
+
+export interface PreviewLine { ord: number; category: Category; description: string; qty: number; unit_price: number; amount: number; covered: number; ref: number | null }
+export interface Preview {
+  visit_id: string
+  status: VisitStatus
+  payer_id: number
+  default_payer_id: number
+  lines: PreviewLine[]
+  total: number
+  covered: number
+  due: number
+  discount_max: number
+  shift_id: number | null
+  outstanding: { id: string; receipt_no: string; at: string; balance: number }[]
+}
+
+export interface Shift {
+  id: number
+  opened_by: string
+  opened_at: string
+  opening_float: number
+  closed_at: string | null
+  counted_cash: number | null
+  expected_cash: number | null
+  close_note: string | null
+}
+export interface ShiftSummary {
+  shift: Shift
+  opened_by_name: string | null
+  methods: { method: PayMethod; pay: number; refund: number; net: number }[]
+  receipts: number
+  refunds: number
+  cash_expected: number
+}
 
 export interface QueuePolicy {
   slot_min: number

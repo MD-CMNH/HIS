@@ -117,3 +117,13 @@ a.btn.pri{background:var(--ink);color:var(--bg)}
 .week button.full small{color:var(--amb);font-weight:600}
 button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 tr.dim td{opacity:.5}
+/* Finance */
+button.danger{border-color:var(--red);color:var(--red)}
+.receipt{max-width:560px}
+.receipt .rhead{text-align:center}
+.receipt .rhead h2{margin-bottom:4px}
+.receipt.void{background:repeating-linear-gradient(-45deg,transparent 0 22px,var(--redbg) 22px 24px)}
+.kpi span{display:block;font-size:13px}
+.printonly{display:none}
+input[type=checkbox]{width:20px;height:20px;min-height:0}
+@media print{.printonly{display:block}main{padding:0}.receipt{max-width:none}}

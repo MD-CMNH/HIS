@@ -1,4 +1,4 @@
-import type { Role, VisitStatus, Rx, Patient } from './types'
+import type { Category, ClaimState, PayerKind, PayMethod, Role, VisitStatus, Rx, Patient } from './types'
 
 export const ROLE_TH: Record<Role, string> = {
   admin: 'ผู้ดูแลระบบ', reception: 'เวชระเบียน', nurse: 'พยาบาล',
@@ -98,3 +98,36 @@ export const thDay = (d: string) =>
 
 export const APPT_STATUS_TH = { booked: 'รอมา', checked: 'มาแล้ว', noshow: 'ไม่มาตามนัด', cancelled: 'ยกเลิก' } as const
 export const APPT_REASONS = ['ติดตามอาการ', 'ฟังผลตรวจ', 'ติดตามโรคเรื้อรัง', 'ฉีดยา / วัคซีน', 'ทำแผล', 'ตรวจสุขภาพ', 'รับยาต่อเนื่อง']
+
+export const CAT_TH: Record<Category, string> = {
+  consult: 'ค่าบริการแพทย์', drug: 'ยา', procedure: 'หัตถการ', lab: 'ตรวจทางห้องปฏิบัติการ',
+  xray: 'เอกซเรย์', supply: 'เวชภัณฑ์', cert: 'ใบรับรอง/เอกสาร', other: 'อื่น ๆ',
+}
+export const SERVICE_CATS = ['procedure', 'lab', 'xray', 'supply', 'cert', 'other'] as const
+export const METHOD_TH: Record<PayMethod, string> = { cash: 'เงินสด', transfer: 'โอน / QR พร้อมเพย์', card: 'บัตร' }
+export const PAYER_KIND_TH: Record<PayerKind, string> = {
+  self: 'ชำระเอง', sso: 'ประกันสังคม', ucs: 'บัตรทอง (UC)', ofc: 'ข้าราชการ', company: 'บริษัทคู่สัญญา', insurer: 'ประกันเอกชน',
+}
+export const CLAIM_TH: Record<ClaimState, string> = { pending: 'รอส่งเรียกเก็บ', submitted: 'ส่งแล้ว รอจ่าย', paid: 'ได้รับเงินแล้ว', rejected: 'ถูกปฏิเสธ' }
+
+export const num = (x: unknown) => Number(x ?? 0)
+export const thDateTime = (s: string) =>
+  new Date(s).toLocaleString('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', year: '2-digit', hour: '2-digit', minute: '2-digit' })
+// Bangkok calendar day of a timestamp
+export const bkkDay = (s: string) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(new Date(s))
+export const dayStart = (d: string) => d + 'T00:00:00+07:00'
+
+// Spreadsheet-safe CSV (BOM for Thai in Excel; cells starting with = + - @ are quoted as text)
+export function downloadCsv(name: string, rows: (string | number | null)[][]) {
+  const cell = (v: string | number | null) => {
+    let s = v == null ? '' : String(v)
+    if (typeof v === 'string' && /^[=+\-@]/.test(s)) s = "'" + s
+    return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s
+  }
+  const blob = new Blob(['\ufeff' + rows.map(r => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' })
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(blob)
+  a.download = name
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+}

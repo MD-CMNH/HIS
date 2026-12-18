@@ -4,6 +4,7 @@ import { useApp } from '../lib/app'
 import { errMsg, FREQ_PER_DAY, FREQ_TH, MEAL_TH, rxLabel } from '../lib/util'
 import { CallButton, Msg, PatientBanner, usePicked, VisitList } from '../components/common'
 import { BookForm } from '../components/Booking'
+import { Charges } from '../components/Charges'
 import type { Alert, QueueRow, Rx } from '../lib/types'
 
 export default function Exam() {
@@ -114,6 +115,7 @@ function ExamForm({ v, onDone }: { v: QueueRow; onDone: (m: string) => void }) {
       )}
       <RxForm visitId={v.id} onAdded={load} />
 
+      <Charges visitId={v.id} />
       <FollowUp v={v} />
 
       <Msg err={err} />

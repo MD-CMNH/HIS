@@ -88,9 +88,11 @@ select public.receive_stock((select id from public.drugs where code='ORS'), 'ORS
 -- ---------------- cashier ----------------
 select pg_temp.as_user(6);
 select pg_temp.must_fail($$select public.receive_stock((select id from public.drugs where code='ORS'), 'X2', current_date + 100, 10)$$, '%เฉพาะเภสัชกร%');
-create temp table t_b as select * from public.pay_visit((select id from t_v), 'เงินสด');
+select pg_temp.must_fail(format($$select public.pay_visit(%L, '[{"method":"cash","amount":169}]')$$, (select id from t_v)), '%เปิดกะ%');
+select public.open_shift(500);
+create temp table t_b as select * from public.pay_visit((select id from t_v), '[{"method":"cash","amount":169,"tendered":200}]');
 select pg_temp.check((select total from t_b) = 150 + 5*2 + 9*1, 'bill = fee 150 + ibuprofen 10 + paracetamol 9');
-select pg_temp.check((select copay from t_b) = 0, 'civil-servant rights: patient pays 0 (placeholder rule)');
+select pg_temp.check((select copay from t_b) = 169 and (select paid from t_b) = 169, 'no payer contract set up: civil-servant patient pays in full');
 select pg_temp.check((select count(*) from public.bill_items where bill_id=(select id from t_b)) = 3, 'three bill lines');
 select pg_temp.check((select status from public.visits where id=(select id from t_v)) = 'done', 'visit done');
 

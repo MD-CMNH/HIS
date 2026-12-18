@@ -20,7 +20,7 @@ export default function Login() {
   return (
     <div className="login">
       <form onSubmit={submit} className="panel">
-        <img className="login-logo" src="/icon.svg" alt="" aria-hidden="true" />
+        <img className="login-logo" src="/icon-192.png" alt="" aria-hidden="true" />
         <h1>HIS คลินิก</h1>
         <p className="mut">เข้าสู่ระบบสำหรับเจ้าหน้าที่</p>
         <label>อีเมล<input type="email" autoComplete="username" value={email} onChange={e => setEmail(e.target.value)} required /></label>

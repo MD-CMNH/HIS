@@ -85,7 +85,7 @@ function Shell() {
     <div className="app">
       <aside className="side">
         <div className="brand">
-          <img className="logo" src="/icon.svg" alt="" aria-hidden="true" />
+          <img className="logo" src="/icon-192.png" alt="" aria-hidden="true" />
           <div>
             <b>{staff.clinics?.name ?? 'คลินิก'}</b>
             <small>{staff.display_name} · {ROLE_TH[staff.role]}</small>

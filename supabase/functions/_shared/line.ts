@@ -11,11 +11,13 @@ export type QuickAction =
   | { type: 'postback'; label: string; data: string; displayText: string }
 export interface QuickReply { type: 'action'; action: QuickAction }
 export interface TextMessage { type: 'text'; text: string; quickReply?: { items: QuickReply[] } }
+export interface FlexMessage { type: 'flex'; altText: string; contents: Record<string, unknown>; quickReply?: { items: QuickReply[] } }
+export type Message = TextMessage | FlexMessage
+// What the chat list / notification shows for a message
+export const plain = (m: Message): string => m.type === 'text' ? m.text : m.altText
 
-// Shortcut buttons under every message the OA sends (max 13)
 export const quick = (label: string): QuickReply => ({ type: 'action', action: { type: 'message', label, text: label } })
-export const MENU = { items: ['คิวของฉัน', 'เช็คอิน', 'จองนัด', 'ยืนยันนัด', 'เลื่อนนัด', 'ยกเลิกนัด', 'ช่วยเหลือ'].map(quick) }
-// Porters get their own shortcut instead of the patient menu
+// Patients use the rich menu (see line-richmenu); porters get one shortcut chip instead
 export const STAFF_MENU = { items: [quick('งานเปล')] }
 
 export interface Choice { label: string; data: string }
@@ -28,9 +30,43 @@ export function postbacks(options: Choice[], tail: QuickReply[] = []): { items: 
   return { items: [...items, ...tail] }
 }
 
+const TEAL = '#127F78', TEAL_D = '#0B5E59', GOLD = '#D8B25E', INK = '#0B3B39', MUTED = '#5B6B69'
+
+// Patient-facing messages are cards: a queue number gets a big display, anything else is wrapped text.
+// No names or clinical details are added here; the card shows only the message body.
+export function card(body: string, quickReply?: { items: QuickReply[] }): FlexMessage {
+  const q = body.match(/(ถึงคิว|ได้คิว)\s+([A-Z]{1,2}\d{2,4})/)
+  const called = q?.[1] === 'ถึงคิว'
+  const tag = q ? 'แจ้งคิว' : /นัด/.test(body) ? 'นัดหมาย' : 'ข้อความจากคลินิก'
+  const t = (text: string, o: Record<string, unknown> = {}) => ({ type: 'text', text, wrap: true, color: INK, size: 'md', ...o })
+  const contents: Record<string, unknown>[] = [
+    { type: 'box', layout: 'horizontal', alignItems: 'center', spacing: 'sm', contents: [
+      { type: 'box', layout: 'vertical', width: '6px', height: '18px', backgroundColor: GOLD, cornerRadius: '3px', contents: [] },
+      t(tag, { size: 'sm', weight: 'bold', color: TEAL, wrap: false }),
+    ] },
+  ]
+  if (q) {
+    const rest = called ? body.slice(body.indexOf(q[0]) + q[0].length).replace(/^\s*แล้ว\s*/, '') : body
+    contents.push(
+      t(called ? 'ถึงคิวของคุณแล้ว' : 'หมายเลขคิวของคุณ', { size: 'sm', color: MUTED, margin: 'lg' }),
+      t(q[2], { size: '5xl', weight: 'bold', color: TEAL_D, wrap: false }),
+      t(rest.trim() || body, { margin: 'md' }),
+    )
+  } else {
+    contents.push(t(body, { margin: 'md', lineSpacing: '6px' }))
+  }
+  const m: FlexMessage = {
+    type: 'flex',
+    altText: body.slice(0, 1500), // LINE's limit
+    contents: { type: 'bubble', body: { type: 'box', layout: 'vertical', paddingAll: '20px', contents } },
+  }
+  if (quickReply?.items.length) m.quickReply = quickReply
+  return m
+}
+
 export interface LineApi {
-  reply(replyToken: string, messages: TextMessage[]): Promise<void>
-  push(to: string, text: string, retryKey: string, quickReply?: { items: QuickReply[] }): Promise<{ result: PushResult; detail?: string }>
+  reply(replyToken: string, messages: Message[]): Promise<void>
+  push(to: string, message: Message, retryKey: string): Promise<{ result: PushResult; detail?: string }>
   displayName(userId: string): Promise<string | null>
 }
 
@@ -43,11 +79,11 @@ export function lineApi(token: string, fetchFn: typeof fetch = fetch): LineApi {
       const r = await fetchFn(`${API}/message/reply`, { method: 'POST', headers: auth, body: JSON.stringify({ replyToken, messages }) })
       if (!r.ok) console.error('LINE reply failed', r.status, await r.text())
     },
-    async push(to, text, retryKey, quickReply = MENU) {
+    async push(to, message, retryKey) {
       const r = await fetchFn(`${API}/message/push`, {
         method: 'POST',
         headers: { ...auth, 'X-Line-Retry-Key': retryKey },
-        body: JSON.stringify({ to, messages: [{ type: 'text', text, quickReply }] }),
+        body: JSON.stringify({ to, messages: [message] }),
       })
       if (r.ok) return { result: 'ok' }
       const detail = `LINE ${r.status}: ${(await r.text()).slice(0, 300)}`

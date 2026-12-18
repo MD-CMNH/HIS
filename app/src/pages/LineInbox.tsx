@@ -22,6 +22,7 @@ const when = (s: string) => new Date(s).toLocaleString('th-TH', { timeZone: 'Asi
 
 // Messages patients send to the LINE OA, with a reply box per patient
 export default function LineInbox() {
+  const { staff } = useApp()
   const [msgs, setMsgs] = useState<M[]>([])
   const [sel, setSel] = useState<string | null>(null)
   const [err, setErr] = useState('')
@@ -67,6 +68,7 @@ export default function LineInbox() {
         {pending.length > 0 && pending.every(m => Date.now() - new Date(m.created_at).getTime() > 5 * 60000) && (
           <div className="alert soft"><b>ข้อความค้างรอส่งเกิน 5 นาที</b>ตรวจว่าได้ใส่ LINE_CHANNEL_ACCESS_TOKEN ใน Supabase แล้ว</div>
         )}
+        {staff.role === 'admin' && <LineMenuSetup />}
       </div>
       <div>
         {sel ? <Thread key={sel} patientId={sel} msgs={msgs.filter(m => m.patient_id === sel)} onSent={load} />
@@ -108,5 +110,42 @@ function Thread({ patientId, msgs, onSent }: { patientId: string; msgs: M[]; onS
       <p className="mut">ห้ามส่งผลตรวจหรือข้อมูลการรักษาละเอียดทาง LINE ให้นัดมาคุยที่คลินิกหรือโทรแทน</p>
       <Msg err={err} />
     </>
+  )
+}
+
+// Admin: install the patient rich menu (public/line/richmenu.jpg) on the LINE OA
+function LineMenuSetup() {
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const [ok, setOk] = useState('')
+  async function install() {
+    setBusy(true); setErr(''); setOk('')
+    try {
+      const blob = await (await fetch('/line/richmenu.jpg')).blob()
+      const bytes = new Uint8Array(await blob.arrayBuffer())
+      let bin = ''
+      for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+      const { data, error } = await supabase.functions.invoke('line-richmenu', { body: { image: btoa(bin) } })
+      if (error) {
+        const ctx = (error as { context?: Response }).context
+        const msg = ctx ? ((await ctx.json().catch(() => null)) as { error?: string } | null)?.error : null
+        throw new Error(msg || error.message)
+      }
+      setOk(`ติดตั้งเมนูแล้ว (${(data as { richMenuId: string }).richMenuId.slice(-6)}) ผู้ป่วยจะเห็นเมนูใหม่เมื่อเปิดแชทครั้งถัดไป`)
+    } catch (e) {
+      setErr(errMsg(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <section className="panel" style={{ marginTop: 16 }}>
+      <h3>เมนู LINE OA (ผู้ดูแลระบบ)</h3>
+      <p className="mut">เมนูรูปภาพด้านล่างแชทของผู้ป่วย กดแล้วส่งคำสั่งเดียวกับที่พิมพ์ เช่น คิวของฉัน เช็คอิน จองนัด</p>
+      <img src="/line/richmenu.jpg" alt="ตัวอย่างเมนู LINE: คิวของฉัน เช็คอิน จองนัด ยืนยันนัด เลื่อนนัด ยกเลิกนัด ช่วยเหลือ"
+        style={{ width: '100%', maxWidth: 420, borderRadius: 12, border: '1px solid var(--line)', margin: '8px 0' }} />
+      <Msg err={err} ok={ok} />
+      <button className="pri" disabled={busy} onClick={() => void install()}>{busy ? 'กำลังติดตั้ง…' : 'ติดตั้ง / อัปเดตเมนู LINE'}</button>
+    </section>
   )
 }

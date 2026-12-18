@@ -85,7 +85,7 @@ function Shell() {
     <div className="app">
       <aside className="side">
         <div className="brand">
-          <span className="logo" aria-hidden="true"><Stethoscope size={20} /></span>
+          <img className="logo" src="/icon.svg" alt="" aria-hidden="true" />
           <div>
             <b>{staff.clinics?.name ?? 'คลินิก'}</b>
             <small>{staff.display_name} · {ROLE_TH[staff.role]}</small>

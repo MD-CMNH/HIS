@@ -1,7 +1,7 @@
 // What the clinic's LINE OA answers. All data access goes through
 // service_role-only database functions (see migrations line_oa and
 // appointment_book).
-import { MENU, postbacks, STAFF_MENU, type Choice, type LineApi, type Rpc, type TextMessage } from '../_shared/line.ts'
+import { card, postbacks, STAFF_MENU, type Choice, type LineApi, type Message, type Rpc, type TextMessage } from '../_shared/line.ts'
 
 export interface LineEvent {
   type: string
@@ -13,13 +13,10 @@ export interface LineEvent {
 
 interface ChoiceReply { text: string; options?: Choice[] }
 
-const text = (t: string): TextMessage => ({ type: 'text', text: t, quickReply: MENU })
+const text = (t: string): Message => card(t)
 
-// Choices from line_appt / line_porter become postback buttons
-function choices(r: ChoiceReply): TextMessage {
-  if (!r.options?.length) return text(r.text)
-  return { type: 'text', text: r.text, quickReply: postbacks(r.options) }
-}
+// Choices from line_appt become postback buttons under the card
+const choices = (r: ChoiceReply): Message => card(r.text, r.options?.length ? postbacks(r.options) : undefined)
 
 // Porter replies always keep the "งานเปล" shortcut
 const porterReply = (r: ChoiceReply): TextMessage =>
@@ -27,7 +24,7 @@ const porterReply = (r: ChoiceReply): TextMessage =>
 const PORTER_ACTIONS = ['pl', 'pa', 'ps']
 
 export const HELP = [
-  'พิมพ์หรือกดเมนูด้านล่าง',
+  'กดเมนูด้านล่าง หรือพิมพ์คำสั่ง',
   '• รหัส 6 หลักจากคลินิก: เชื่อม LINE นี้กับข้อมูลผู้ป่วย',
   '• เจ้าหน้าที่เปล: ส่งรหัส 8 หลักจากแอป แล้วพิมพ์ "งานเปล"',
   '• คิวของฉัน: ดูคิววันนี้และนัดถัดไป',
@@ -69,7 +66,7 @@ export async function handleEvent(ev: LineEvent, db: Rpc, line: LineApi): Promis
     return
   }
   if (!ev.replyToken) return
-  const send = (m: TextMessage) => line.reply(ev.replyToken!, [m])
+  const send = (m: Message) => line.reply(ev.replyToken!, [m])
   const reply = (t: string) => send(text(t))
   const appt = async (args: Record<string, string>) =>
     send(choices(await call(db, 'line_appt', { p_user: user, p_args: args }) as ChoiceReply))

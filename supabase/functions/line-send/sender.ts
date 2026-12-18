@@ -1,6 +1,6 @@
 // Drain the line_messages outbox: claim pending rows, push each to every
 // linked LINE user, then record the outcome.
-import { postbacks, retryKey, STAFF_MENU, type Choice, type LineApi, type Rpc } from '../_shared/line.ts'
+import { card, postbacks, retryKey, STAFF_MENU, type Choice, type LineApi, type Message, type Rpc } from '../_shared/line.ts'
 
 interface Claimed { id: number; body: string; recipients: string[]; buttons?: Choice[] | null }
 
@@ -25,9 +25,11 @@ export async function drain(db: Rpc, line: Pick<LineApi, 'push'>, opts = { batch
       if (!m.recipients.length) {
         status = 'no_link'
       } else {
-        const results = await Promise.all(m.recipients.map(async to => line.push(to, m.body,
-          await retryKey(box.staff ? `s${m.id}` : m.id, to),
-          box.staff ? postbacks(m.buttons ?? [], STAFF_MENU.items) : undefined)))
+        const msg: Message = box.staff
+          ? { type: 'text', text: m.body, quickReply: postbacks(m.buttons ?? [], STAFF_MENU.items) }
+          : card(m.body)
+        const results = await Promise.all(m.recipients.map(async to =>
+          line.push(to, msg, await retryKey(box.staff ? `s${m.id}` : m.id, to))))
         err = results.map(r => r.detail).filter(Boolean).join(' | ') || null
         if (results.every(r => r.result === 'ok')) status = 'sent'
         else if (results.some(r => r.result === 'retry')) status = 'retry'

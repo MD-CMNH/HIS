@@ -1,6 +1,7 @@
 // deno test supabase/functions/tests/line_test.ts
 import { assert, assertEquals, assertMatch } from 'jsr:@std/assert@1'
-import { lineApi, MENU, retryKey, verifySignature, type LineApi, type Rpc, type TextMessage } from '../_shared/line.ts'
+import { card, lineApi, plain, retryKey, verifySignature, type FlexMessage, type LineApi, type Message, type Rpc } from '../_shared/line.ts'
+import { imageType, installMenu, MENU_NAME, RICH_MENU } from '../line-richmenu/menu.ts'
 import { handleEvent, HELP } from '../line-webhook/handler.ts'
 import { drain, STAFF_BOX } from '../line-send/sender.ts'
 
@@ -20,7 +21,7 @@ function fakeDb(answers: Record<string, unknown>, fail?: string) {
 }
 
 function fakeLine() {
-  const replies: TextMessage[][] = []
+  const replies: Message[][] = []
   const line: LineApi = {
     reply: (_t, m) => { replies.push(m); return Promise.resolve() },
     push: () => Promise.resolve({ result: 'ok' }),
@@ -53,8 +54,9 @@ Deno.test('webhook: 6-digit code links with the LINE display name', async () => 
   const { line, replies } = fakeLine()
   await handleEvent(msg(' 123 456 '), db, line)
   assertEquals(calls, [['line_link', { p_user: U, p_code: '123456', p_display: 'คุณแม่' }]])
-  assertEquals(replies[0][0].text, 'เชื่อมต่อแล้ว')
-  assertEquals(replies[0][0].quickReply?.items.length, 7)
+  assertEquals(plain(replies[0][0]), 'เชื่อมต่อแล้ว')
+  assertEquals(replies[0][0].type, 'flex') // patients get cards; the rich menu replaces chips
+  assertEquals(replies[0][0].quickReply, undefined)
 })
 
 Deno.test('webhook: commands route to the right database function', async () => {
@@ -68,20 +70,20 @@ Deno.test('webhook: commands route to the right database function', async () => 
 Deno.test('webhook: free text goes to staff; unlinked users are told how to link', async () => {
   let r = fakeLine()
   await handleEvent(msg('ขอเลื่อนนัด'), fakeDb({ line_inbound: 1 }).db, r.line)
-  assertMatch(r.replies[0][0].text, /ได้รับข้อความแล้ว/)
+  assertMatch(plain(r.replies[0][0]), /ได้รับข้อความแล้ว/)
   r = fakeLine()
   await handleEvent(msg('สวัสดี'), fakeDb({ line_inbound: 0 }).db, r.line)
-  assertMatch(r.replies[0][0].text, /ยังไม่ได้เชื่อม/)
+  assertMatch(plain(r.replies[0][0]), /ยังไม่ได้เชื่อม/)
 })
 
 Deno.test('webhook: follow, sticker, unfollow, groups, database errors', async () => {
   let r = fakeLine()
   await handleEvent({ type: 'follow', replyToken: 'r', source: { type: 'user', userId: U } }, fakeDb({}).db, r.line)
-  assertMatch(r.replies[0][0].text, /รหัส 6 หลัก/)
+  assertMatch(plain(r.replies[0][0]), /รหัส 6 หลัก/)
 
   r = fakeLine()
   await handleEvent({ type: 'message', replyToken: 'r', source: { type: 'user', userId: U }, message: { type: 'sticker' } }, fakeDb({}).db, r.line)
-  assertEquals(r.replies[0][0].text, HELP)
+  assertEquals(plain(r.replies[0][0]), HELP)
 
   const u = fakeDb({ line_unlink_user: 1 })
   await handleEvent({ type: 'unfollow', source: { type: 'user', userId: U } }, u.db, fakeLine().line)
@@ -94,7 +96,7 @@ Deno.test('webhook: follow, sticker, unfollow, groups, database errors', async (
 
   r = fakeLine()
   await handleEvent(msg('คิว'), fakeDb({}, 'line_status').db, r.line)
-  assertMatch(r.replies[0][0].text, /ขัดข้อง/)
+  assertMatch(plain(r.replies[0][0]), /ขัดข้อง/)
 })
 
 Deno.test('sender: marks sent, no_link, retry and failed', async () => {
@@ -119,7 +121,8 @@ Deno.test('sender: marks sent, no_link, retry and failed', async () => {
   }
   const pushed: string[] = []
   const stats = await drain(db, {
-    push: (to, text) => {
+    push: (to, m) => {
+      const text = plain(m)
       pushed.push(text)
       if (text === 'busy') return Promise.resolve({ result: 'retry', detail: 'LINE 429' })
       if (text === 'blocked' || (text === 'half' && to !== U)) return Promise.resolve({ result: 'permanent', detail: 'LINE 400' })
@@ -138,14 +141,14 @@ Deno.test('LINE API client: push sends retry key; 409 counts as delivered; 429 r
     seen.push(new Request(input, init))
     return Promise.resolve(new Response(status === 200 ? '{}' : '{"message":"x"}', { status }))
   }) as typeof fetch)
-  assertEquals((await api.push(U, 'hi', 'k-1')).result, 'ok')
+  assertEquals((await api.push(U, { type: 'text', text: 'hi' }, 'k-1')).result, 'ok')
   assertEquals(seen[0].headers.get('x-line-retry-key'), 'k-1')
   assertEquals(seen[0].headers.get('authorization'), 'Bearer tok')
-  assertEquals(await seen[0].json(), { to: U, messages: [{ type: 'text', text: 'hi', quickReply: MENU }] })
-  status = 409; assertEquals((await api.push(U, 'hi', 'k-1')).result, 'ok')
-  status = 429; assertEquals((await api.push(U, 'hi', 'k-1')).result, 'retry')
-  status = 500; assertEquals((await api.push(U, 'hi', 'k-1')).result, 'retry')
-  status = 400; assertEquals((await api.push(U, 'hi', 'k-1')).result, 'permanent')
+  assertEquals(await seen[0].json(), { to: U, messages: [{ type: 'text', text: 'hi' }] })
+  status = 409; assertEquals((await api.push(U, { type: 'text', text: 'hi' }, 'k-1')).result, 'ok')
+  status = 429; assertEquals((await api.push(U, { type: 'text', text: 'hi' }, 'k-1')).result, 'retry')
+  status = 500; assertEquals((await api.push(U, { type: 'text', text: 'hi' }, 'k-1')).result, 'retry')
+  status = 400; assertEquals((await api.push(U, { type: 'text', text: 'hi' }, 'k-1')).result, 'permanent')
 })
 
 Deno.test('webhook: appointment commands start the line_appt flow', async () => {
@@ -165,15 +168,58 @@ Deno.test('webhook: postback passes only known keys to the database', async () =
   await handleEvent({ type: 'postback', replyToken: 'r', source: { type: 'user', userId: U },
     postback: { data: 'a=book&p=00000000-0000-4000-8000-000000000101&d=2026-12-28&t=09:30&evil=1' } }, db, line)
   assertEquals(calls, [['line_appt', { p_user: U, p_args: { a: 'book', p: '00000000-0000-4000-8000-000000000101', d: '2026-12-28', t: '09:30' } }]])
-  assertEquals(replies[0][0].text, 'จองนัด แล้ว')
-  assertEquals(replies[0][0].quickReply?.items.length, 7) // no choices -> normal menu
+  assertEquals(plain(replies[0][0]), 'จองนัด แล้ว')
+  assertEquals(replies[0][0].quickReply, undefined) // no choices -> no chips
 })
 
-Deno.test('push: every pushed message carries the menu', async () => {
-  let body = ''
-  const api = lineApi('t', (_u, init) => { body = String(init?.body); return Promise.resolve(new Response('{}')) })
-  await api.push(U, 'เตือนนัดพรุ่งนี้', 'k')
-  assertEquals(JSON.parse(body).messages[0].quickReply.items.length, 7)
+Deno.test('card: queue call gets a big number; other text is wrapped; alt text is the body', () => {
+  const body = (m: FlexMessage) => JSON.stringify(m.contents)
+  const call = card('ถึงคิว A006 แล้ว เชิญที่ จุดซักประวัติ')
+  assertEquals(call.altText, 'ถึงคิว A006 แล้ว เชิญที่ จุดซักประวัติ')
+  assertMatch(body(call), /"text":"A006","wrap":false,"color":"#0B5E59","size":"5xl"/)
+  assertMatch(body(call), /"text":"เชิญที่ จุดซักประวัติ"/)
+  assertMatch(body(card('เช็คอินแล้ว ได้คิว K002 มีผู้ป่วยก่อนหน้า 4 คน')), /"text":"K002"/)
+  const note = card('เตือนนัดพรุ่งนี้ 09:30')
+  assertMatch(body(note), /"text":"นัดหมาย"/)
+  assert(!/5xl/.test(body(note)))
+  assertEquals(card('x', { items: [] }).quickReply, undefined)
+})
+
+Deno.test('sender: patient pushes are cards, staff pushes stay text with job buttons', async () => {
+  const got: Message[] = []
+  let n = 0
+  const db: Rpc = {
+    rpc(fn) {
+      if (fn === 'line_claim') return Promise.resolve({ data: n++ ? [] : [{ id: 1, body: 'ถึงคิว A001 แล้ว เชิญที่ ห้องตรวจ', recipients: [U] }], error: null })
+      return Promise.resolve({ data: null, error: null })
+    },
+  }
+  await drain(db, { push: (_to, m) => { got.push(m); return Promise.resolve({ result: 'ok' }) } })
+  assertEquals(got[0].type, 'flex')
+})
+
+Deno.test('rich menu: areas tile the image; only small JPEG/PNG accepted', () => {
+  const total = RICH_MENU.areas.reduce((a, x) => a + x.bounds.width * x.bounds.height, 0)
+  assertEquals(total, RICH_MENU.size.width * RICH_MENU.size.height)
+  for (const a of RICH_MENU.areas) assert(a.bounds.x + a.bounds.width <= 2500 && a.bounds.y + a.bounds.height <= 1686)
+  assertEquals(RICH_MENU.areas.map(a => a.action.text), ['คิวของฉัน', 'เช็คอิน', 'จองนัด', 'ยืนยันนัด', 'เลื่อนนัด', 'ยกเลิกนัด', 'ช่วยเหลือ'])
+  assertEquals(imageType(new Uint8Array([0xff, 0xd8, 0xff, 0, 0, 0, 0, 0])), 'image/jpeg')
+  assertEquals(imageType(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 0])), 'image/png')
+  assertEquals(imageType(new Uint8Array([0x47, 0x49, 0x46, 0x38, 0, 0, 0, 0])), null)
+  assertEquals(imageType(new Uint8Array(1024 * 1024 + 1).fill(0xff)), null)
+})
+
+Deno.test('rich menu: create, upload, set default, then delete older copies only', async () => {
+  const calls: string[] = []
+  const f = ((url: string, init?: RequestInit) => {
+    calls.push(`${init?.method ?? 'GET'} ${url.replace(/^https:\/\/api(-data)?\.line\.me\/v2\/bot/, '')}`)
+    if (url.endsWith('/richmenu/list')) return Promise.resolve(Response.json({ richmenus: [{ richMenuId: 'old', name: MENU_NAME }, { richMenuId: 'other', name: 'x' }] }))
+    if (url.endsWith('/richmenu')) return Promise.resolve(Response.json({ richMenuId: 'new' }))
+    return Promise.resolve(new Response('{}'))
+  }) as typeof fetch
+  const jpg = new Uint8Array([0xff, 0xd8, 0xff, 1, 2, 3, 4, 5])
+  assertEquals(await installMenu('t', jpg, f), 'new')
+  assertEquals(calls, ['GET /richmenu/list', 'POST /richmenu', 'POST /richmenu/new/content', 'POST /user/all/richmenu/new', 'DELETE /richmenu/old'])
 })
 
 Deno.test('webhook: 8-digit staff code links and porter commands go to line_porter', async () => {
@@ -208,7 +254,7 @@ Deno.test('sender: staff outbox pushes job buttons with its own claim/mark', asy
     },
   }
   let qr: unknown
-  const stats = await drain(db, { push: (_to, _t, _k, q) => { qr = q; return Promise.resolve({ result: 'ok' }) } }, undefined, STAFF_BOX)
+  const stats = await drain(db, { push: (_to, m) => { qr = m.quickReply; return Promise.resolve({ result: 'ok' }) } }, undefined, STAFF_BOX)
   assertEquals(stats.sent, 1)
   assertEquals(seen, ['staff_line_claim', 'staff_line_mark'])
   assertEquals((qr as { items: { action: { label: string } }[] }).items.map(i => i.action.label), ['รับงาน', 'งานเปล'])

@@ -422,3 +422,7 @@ verify_jwt = false
 
 [functions.line-send]
 verify_jwt = true
+
+# Admin-only (checked inside); needs the caller's JWT.
+[functions.line-richmenu]
+verify_jwt = true

@@ -27,9 +27,13 @@
 ## เอาขึ้น Supabase
 
 1. สร้างโปรเจกต์ใหม่ region `ap-southeast-1` (Singapore)
-2. รัน migration ทั้งสองไฟล์ แล้วรัน `seed.sql` (ใช้กับโปรเจกต์ทดลองเท่านั้น)
+2. รัน migration ทุกไฟล์ใน `migrations/` ตามลำดับ แล้วรัน `seed.sql` (ใช้กับโปรเจกต์ทดลองเท่านั้น)
 3. สร้างบัญชีพนักงานที่ Authentication > Add user แล้วผูกบทบาท (ดูท้าย `seed.sql`)
 4. ปิดการสมัครสมาชิกเอง (Authentication > Providers > Email: ปิด "Allow new users to sign up") เพราะพนักงานต้องถูกสร้างโดยผู้ดูแลเท่านั้น
+
+สถานะตอนนี้: โปรเจกต์ทดลอง `his-clinic` (ref `rziolirvpfkfncwnmcyd`, org "HIS") ลง migration ครบและใส่ seed แล้ว
+รันชุดทดสอบ `tests/clinic_flow.sql` บนเซิร์ฟเวอร์จริงผ่าน (ทั้งหมดอยู่ใน begin…rollback จึงไม่ทิ้งข้อมูลไว้)
+และ Security Advisor ไม่พบปัญหา
 
 ## ทดสอบในเครื่อง
 

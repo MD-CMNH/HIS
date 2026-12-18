@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>คลินิก HIS ต้นแบบ</title>
+<meta name="claude:search" content="ต้นแบบระบบสารสนเทศคลินิก (HIS) ที่กดใช้งานได้ ครอบคลุมลงทะเบียนผู้ป่วย คิว ซักประวัติ ห้องตรวจพร้อมสั่งยาและเตือนแพ้ยา ห้องยาตัดสต๊อกแบบ FEFO การเงิน คลังยา และ audit log. Clinic EMR prototype with role switching, tiered drug alerts and sample patient data, in a black, white and mint interface.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Noto+Sans+Thai:wght@400;600;700&family=Space+Grotesk:wght@700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0d0d0d);--ink:light-dark(#111,#f2f2f2);--mut:light-dark(#5f5f5f,#a3a3a3);--line:light-dark(#e2e2e2,#2b2b2b);--card:light-dark(#f5f5f3,#171717);--mint:#b8f5d0;--red:light-dark(#b3001b,#ff7a7a);--redbg:light-dark(#ffe3e6,#3a1014);--amb:light-dark(#7a4f00,#ffd36b);--ambbg:light-dark(#fff1c4,#3a2d05);--okbg:light-dark(#dff7e8,#12301f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,'Noto Sans Thai',sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:'Space Grotesk','Noto Sans Thai',sans-serif;line-height:1.1;margin:0 0 12px}
+h1{font-size:clamp(24px,4vw,36px)}h2{font-size:22px}h3{font-size:17px}
+header{background:var(--mint);color:#111;padding:16px max(16px,calc((100% - 1240px)/2));display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between}
+header p{margin:4px 0 0;font-size:14px}
+header label{font-size:14px;display:flex;flex-direction:column;gap:4px}
+header select,header button{background:#fff;color:#111;border-color:#111}
+nav{display:flex;gap:4px;overflow-x:auto;padding:8px max(16px,calc((100% - 1240px)/2));border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:5}
+nav button{flex:none;border:0;background:none;color:var(--ink);padding:10px 14px;border-radius:8px;font-weight:600}
+nav button[aria-current=true]{background:var(--ink);color:var(--bg)}
+nav .n{display:inline-block;min-width:20px;padding:0 6px;margin-inline-start:6px;border-radius:10px;background:var(--mint);color:#111;font-size:12px}
+main{max-width:1240px;margin:0 auto;padding:20px 16px 60px}
+button,input,select,textarea{font:inherit;font-size:16px;color:var(--ink)}
+button{min-height:44px;padding:8px 16px;border:1px solid var(--ink);background:var(--bg);border-radius:8px;cursor:pointer}
+button.pri{background:var(--ink);color:var(--bg)}
+button.mint{background:var(--mint);color:#111;border-color:#111}
+button:disabled{opacity:.4;cursor:not-allowed}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #2bb673;outline-offset:2px}
+input,select,textarea{min-height:44px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);width:100%}
+textarea{min-height:64px;resize:vertical}
+label{display:block;font-size:14px;color:var(--mut)}
+label>input,label>select,label>textarea{margin-top:4px;color:var(--ink)}
+.two{display:grid;grid-template-columns:minmax(0,320px) minmax(0,1fr);gap:20px;align-items:start}
+.half{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:20px;align-items:start}
+.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,130px),1fr));gap:10px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.panel{background:var(--card);border-radius:12px;padding:16px}
+.list{display:flex;flex-direction:column;gap:6px}
+.item{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;text-align:start;border:1px solid var(--line);background:var(--bg);width:100%}
+.item[aria-current=true]{border:2px solid var(--ink);background:var(--mint);color:#111}
+.item .mut{grid-column:2}
+.q{font-family:'Space Grotesk',sans-serif;font-size:20px;grid-row:span 2;align-self:center}
+.mut{color:var(--mut);font-size:14px}
+.item[aria-current=true] .mut{color:#333}
+.ban{border-inline-start:6px solid var(--ink);padding:10px 14px;margin-bottom:16px;background:var(--card);border-radius:0 12px 12px 0}
+.ban .nm{font-size:22px;font-family:'Space Grotesk','Noto Sans Thai',sans-serif}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.chip{font-size:13px;padding:2px 10px;border-radius:12px;background:var(--card);border:1px solid var(--line)}
+.chip.bad{background:var(--redbg);color:var(--red);border-color:var(--red);font-weight:600}
+.chip.ok{background:var(--okbg)}
+.esi{display:inline-block;font-size:12px;font-weight:700;padding:1px 8px;border-radius:10px;border:1px solid var(--line)}
+.esi.e1,.esi.e2{background:var(--red);color:#fff;border-color:var(--red)}
+.alert{border-radius:10px;padding:12px 14px;margin:10px 0}
+.alert.hard{background:var(--redbg);color:var(--red);border:2px solid var(--red)}
+.alert.soft{background:var(--ambbg);color:var(--amb);border:2px solid var(--amb)}
+.alert.info{background:var(--card);border:1px solid var(--line)}
+.alert.ok{background:var(--okbg)}
+.alert b{display:block}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:start;padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;color:var(--mut);font-weight:600}
+.num{text-align:end;font-variant-numeric:tabular-nums}
+.cols{display:grid;grid-template-columns:repeat(5,minmax(200px,1fr));gap:12px;overflow-x:auto;padding-bottom:8px}
+.col h3{display:flex;justify-content:space-between}
+.ticket{display:flex;flex-wrap:wrap;gap:16px;align-items:center;background:var(--mint);color:#111;border-radius:12px;padding:14px 18px;margin-bottom:16px}
+.ticket .big{font:700 44px/1 'Space Grotesk',sans-serif}
+.kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:12px;margin-bottom:20px}
+.kpi div{background:var(--card);border-radius:12px;padding:14px}
+.kpi b{display:block;font:700 36px/1.1 'Space Grotesk',sans-serif}
+.kpi .hi{background:var(--mint);color:#111}
+.bar{display:grid;grid-template-columns:120px 1fr 40px;gap:8px;align-items:center;margin:6px 0;font-size:14px}
+.bar i{display:block;height:14px;background:var(--ink);border-radius:4px}
+.label{border:2px dashed var(--ink);border-radius:8px;padding:10px 12px;font-size:14px;background:var(--bg);margin-top:8px}
+.label b{font-size:16px}
+.note{font-size:13px;color:var(--mut);margin-top:24px}
+.err{color:var(--red);font-weight:600}
+fieldset{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:0}
+legend{font-size:14px;color:var(--mut);padding:0 6px}
+.radio{display:flex;gap:8px;align-items:center;color:var(--ink);font-size:16px;min-height:44px}
+.radio input{width:20px;min-height:20px}
+pre,.scroll{overflow-x:auto}
+@media(max-width:760px){.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header>
+  <div>
+    <h1>คลินิก HIS ต้นแบบ</h1>
+    <p>ลองสลับบทบาทแล้วพาผู้ป่วยเดินตั้งแต่ลงทะเบียนจนชำระเงิน · ข้อมูลผู้ป่วยทั้งหมดเป็นข้อมูลสมมติ</p>
+  </div>
+  <div class="row">
+    <label>ใช้งานในบทบาท<select id="role"></select></label>
+    <button id="reset" type="button">ล้างข้อมูลทดลอง</button>
+  </div>
+</header>
+<nav id="nav" aria-label="ส่วนงาน"></nav>
+<main id="main"></main>
+
+<script>
+{
+const $=i=>document.getElementById(i);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+const pad=(n,w=2)=>String(n).padStart(w,'0');
+const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const today=()=>ymd(new Date());
+const dayOff=n=>{const d=new Date();d.setDate(d.getDate()+n);return ymd(d)};
+const pd=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const thD=s=>pd(s).toLocaleDateString('th-TH',{day:'numeric',month:'short',year:'2-digit'});
+const tm=t=>new Date(t).toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit'});
+const age=dob=>{const b=pd(dob),n=new Date();let a=n.getFullYear()-b.getFullYear();if(n.getMonth()<b.getMonth()||(n.getMonth()===b.getMonth()&&n.getDate()<b.getDate()))a--;return a};
+const mins=t=>Math.max(0,Math.round((Date.now()-t)/60000));
+const baht=n=>n.toLocaleString('th-TH',{minimumFractionDigits:2,maximumFractionDigits:2});
+
+/* ---------- ข้อมูลอ้างอิง ---------- */
+const GROUPS={penicillin:'กลุ่ม Penicillin',cephalosporin:'กลุ่ม Cephalosporin',macrolide:'กลุ่ม Macrolide',quinolone:'กลุ่ม Quinolone',nsaid:'กลุ่ม NSAIDs',sulfa:'กลุ่ม Sulfonamide',analgesic:'ยาแก้ปวดลดไข้',antihistamine:'ยาแก้แพ้',ppi:'ยาลดกรด (PPI)',ccb:'ยาลดความดัน (CCB)',biguanide:'ยาเบาหวาน',statin:'ยาลดไขมัน',anticoagulant:'ยาต้านการแข็งตัวของเลือด',electrolyte:'เกลือแร่'};
+const DRUGS=[
+ ['PARA500','Paracetamol 500 mg','เม็ด','analgesic',1,'8850001000011'],
+ ['IBU400','Ibuprofen 400 mg','เม็ด','nsaid',2,'8850001000028'],
+ ['DICLO25','Diclofenac 25 mg','เม็ด','nsaid',1,'8850001000035'],
+ ['AMOX500','Amoxicillin 500 mg','แคปซูล','penicillin',3,'8850001000042'],
+ ['CEPH500','Cephalexin 500 mg','แคปซูล','cephalosporin',4,'8850001000059'],
+ ['ROXI150','Roxithromycin 150 mg','เม็ด','macrolide',5,'8850001000066'],
+ ['NORF400','Norfloxacin 400 mg','เม็ด','quinolone',3,'8850001000073'],
+ ['CPM4','Chlorpheniramine 4 mg','เม็ด','antihistamine',0.5,'8850001000080'],
+ ['OMEP20','Omeprazole 20 mg','แคปซูล','ppi',2,'8850001000097'],
+ ['AMLO5','Amlodipine 5 mg','เม็ด','ccb',1.5,'8850001000103'],
+ ['MET500','Metformin 500 mg','เม็ด','biguanide',1,'8850001000110'],
+ ['SIMVA20','Simvastatin 20 mg','เม็ด','statin',2,'8850001000127'],
+ ['WARF3','Warfarin 3 mg','เม็ด','anticoagulant',3,'8850001000134'],
+ ['ORS','ORS ผงเกลือแร่','ซอง','electrolyte',5,'8850001000141']
+].map(([code,name,unit,group,price,bc])=>({code,name,unit,group,price,bc}));
+const D=Object.fromEntries(DRUGS.map(d=>[d.code,d]));
+const CROSS={penicillin:['cephalosporin']};
+const INTER=[
+ {a:'g:anticoagulant',b:'g:nsaid',msg:'Warfarin + NSAIDs เพิ่มความเสี่ยงเลือดออก'},
+ {a:'d:SIMVA20',b:'g:macrolide',msg:'Simvastatin + Macrolide เพิ่มระดับยา เสี่ยงกล้ามเนื้อสลาย'},
+ {a:'g:quinolone',b:'g:anticoagulant',msg:'Quinolone อาจเพิ่มฤทธิ์ Warfarin ควรนัดตรวจ INR'}
+];
+const ICD=[['J00','Acute nasopharyngitis (หวัด)'],['J02.9','Acute pharyngitis'],['J06.9','Acute upper respiratory infection'],['A09','Diarrhoea and gastroenteritis'],['K30','Dyspepsia'],['K21.9','GERD'],['I10','Essential hypertension'],['E11.9','Type 2 diabetes mellitus'],['E78.5','Hyperlipidaemia'],['M54.5','Low back pain'],['R51','Headache'],['L30.9','Dermatitis'],['N39.0','Urinary tract infection'],['I48.9','Atrial fibrillation'],['T78.4','Allergy, unspecified']];
+const FREQ={OD:[1,'วันละ 1 ครั้ง'],BID:[2,'วันละ 2 ครั้ง'],TID:[3,'วันละ 3 ครั้ง'],QID:[4,'วันละ 4 ครั้ง'],PRN:[3,'เมื่อมีอาการ ทุก 6–8 ชั่วโมง']};
+const MEAL={pc:'หลังอาหาร',ac:'ก่อนอาหาร',hs:'ก่อนนอน',any:''};
+const RIGHTS={cash:'เงินสด',sso:'ประกันสังคม',ucs:'บัตรทอง',ofc:'ข้าราชการ'};
+const CH={A:'Walk-in',K:'Kiosk',L:'จองผ่าน LINE',T:'โทรจอง'};
+const ST={triage:'รอซักประวัติ',doctor:'รอพบแพทย์',pharmacy:'รอรับยา',payment:'รอชำระเงิน',done:'เสร็จสิ้น'};
+const STAB={triage:'triage',doctor:'exam',pharmacy:'pharmacy',payment:'billing'};
+const FEE=150;
+const TABS={overview:'ภาพรวม',reg:'ทะเบียน',queue:'คิว',triage:'ซักประวัติ',exam:'ห้องตรวจ',pharmacy:'ห้องยา',billing:'การเงิน',stock:'คลังยา',audit:'Audit log'};
+const ROLES={
+ admin:{n:'ผู้ดูแลระบบ',u:'ผู้ดูแลระบบ',tabs:Object.keys(TABS)},
+ reception:{n:'เวชระเบียน',u:'จนท.เวชระเบียน',tabs:['reg','queue']},
+ nurse:{n:'พยาบาลคัดกรอง',u:'พยาบาล ก.',tabs:['queue','triage']},
+ doctor:{n:'แพทย์',u:'นพ.ทดสอบ',tabs:['queue','exam']},
+ pharm:{n:'เภสัชกร',u:'ภก.ทดสอบ',tabs:['queue','pharmacy','stock']},
+ cashier:{n:'การเงิน',u:'จนท.การเงิน',tabs:['queue','billing']}
+};
+const agentName=a=>a.startsWith('g:')?GROUPS[a.slice(2)]:(D[a.slice(2)]?.name||a);
+const hit=(tag,d)=>tag==='g:'+d.group||tag==='d:'+d.code;
+
+/* ---------- ข้อมูลตัวอย่าง ---------- */
+function seed(){
+  const t=Date.now(),m=n=>t-n*60000;
+  const P=[
+   {hn:'000101',cid:'3500100123457',name:'นางสมศรี ใจดี',dob:'1952-03-14',sex:'F',phone:'081-000-0101',rights:'ofc',alStatus:'yes',allergies:[{agent:'g:penicillin',reaction:'ผื่นลมพิษ'}],meds:['WARF3','AMLO5']},
+   {hn:'000102',cid:'3500100234561',name:'นายประยูร มั่นคง',dob:'1948-11-02',sex:'M',phone:'081-000-0102',rights:'ucs',alStatus:'none',allergies:[],meds:['MET500','SIMVA20']},
+   {hn:'000103',cid:'1500100345672',name:'น.ส.ณัฐธิดา แก้วมณี',dob:'1995-07-21',sex:'F',phone:'081-000-0103',rights:'sso',alStatus:'yes',allergies:[{agent:'g:nsaid',reaction:'ปากบวม หายใจลำบาก'}],meds:[]},
+   {hn:'000104',cid:'1500100456783',name:'ด.ช.ภูมิ รักษ์ไทย',dob:'2016-09-09',sex:'M',phone:'081-000-0104',rights:'ucs',alStatus:'none',allergies:[],meds:[]},
+   {hn:'000105',cid:'3500100567894',name:'นายเอกชัย ทองสุข',dob:'1980-01-30',sex:'M',phone:'081-000-0105',rights:'cash',alStatus:'none',allergies:[],meds:[]}
+  ];
+  const lots=[];let k=0;
+  const L=(code,lot,exp,qty)=>lots.push({id:++k,code,lot,exp,qty});
+  for(const d of DRUGS){L(d.code,d.code.slice(0,3)+'24A',dayOff(40),40);L(d.code,d.code.slice(0,3)+'25B',dayOff(400),300)}
+  L('AMOX500','AMO23X',dayOff(-5),60); // หมดอายุแล้ว: ต้องถูกข้าม
+  lots.find(l=>l.code==='ROXI150'&&l.exp>today()&&l.qty===300).qty=12; // สต๊อกต่ำ
+  const d=today().replace(/-/g,'');
+  const V=[
+   {vn:'V'+d+'001',hn:'000105',q:'A001',ch:'A',status:'pharmacy',log:[{s:'triage',t:m(70)},{s:'doctor',t:m(60)},{s:'pharmacy',t:m(12)}],
+    tri:{w:72,sys:124,dia:80,p:78,temp:37.8,rr:18,o2:98,cc:'ไข้ เจ็บคอ น้ำมูก 2 วัน',esi:4},
+    soap:{s:'ไข้ต่ำ ๆ เจ็บคอ น้ำมูกใส 2 วัน',o:'คอแดงเล็กน้อย ไม่มีหนอง',a:'Common cold',p:'ยาตามอาการ ดื่มน้ำมาก ๆ'},
+    dx:['J00'],rx:[{code:'PARA500',dose:1,freq:'PRN',days:3,meal:'any',qty:9,notes:[]},{code:'CPM4',dose:1,freq:'TID',days:3,meal:'pc',qty:9,notes:[]}]},
+   {vn:'V'+d+'002',hn:'000102',q:'L001',ch:'L',status:'doctor',log:[{s:'triage',t:m(45)},{s:'doctor',t:m(25)}],
+    tri:{w:68,sys:148,dia:88,p:82,temp:36.8,rr:18,o2:97,cc:'ติดตามเบาหวาน ความดัน ยาใกล้หมด',esi:4},soap:{s:'',o:'',a:'',p:''},dx:[],rx:[]},
+   {vn:'V'+d+'003',hn:'000101',q:'A002',ch:'A',status:'triage',log:[{s:'triage',t:m(9)}],tri:null,soap:{s:'',o:'',a:'',p:''},dx:[],rx:[]},
+   {vn:'V'+d+'004',hn:'000103',q:'K001',ch:'K',status:'triage',log:[{s:'triage',t:m(4)}],tri:null,soap:{s:'',o:'',a:'',p:''},dx:[],rx:[]}
+  ];
+  return {v:1,P,lots,lotSeq:k,V,seq:{[today()]:{n:4,A:2,L:1,K:1,T:0}},audit:[{t:m(70),u:'ระบบ',a:'โหลดข้อมูลตัวอย่าง',hn:''}],alerts:[],inc:[],moves:[],bills:[],billSeq:0};
+}
+
+const KEY='clinic-his-proto-v1';
+let S;try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+if(!S||S.v!==1)S=seed();
+let ui={tab:'overview',role:'admin',sel:{},q:'',ch:'A',msg:null,pending:null,verified:{},receipt:null,dxq:'',auditQ:''};
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const user=()=>ROLES[ui.role].u;
+const log=(a,hn='')=>{S.audit.unshift({t:Date.now(),u:user(),a,hn});if(S.audit.length>500)S.audit.length=500};
+const pt=hn=>S.P.find(p=>p.hn===hn);
+const vt=vn=>S.V.find(v=>v.vn===vn);
+const todayV=()=>S.V.filter(v=>v.vn.slice(1,9)===today().replace(/-/g,''));
+const since=v=>v.log[v.log.length-1].t;
+const setStatus=(v,s)=>{v.status=s;v.log.push({s,t:Date.now()})};
+const byPrio=a=>a.slice().sort((x,y)=>((x.tri?.esi||3)-(y.tri?.esi||3))||since(x)-since(y));
+const stockOf=code=>S.lots.filter(l=>l.code===code&&l.exp>=today()).reduce((s,l)=>s+l.qty,0);
+function fefo(code,qty){
+  const picks=[];let need=qty;
+  for(const l of S.lots.filter(l=>l.code===code&&l.qty>0&&l.exp>=today()).sort((a,b)=>a.exp<b.exp?-1:1)){
+    if(need<=0)break;const n=Math.min(need,l.qty);picks.push({id:l.id,lot:l.lot,exp:l.exp,qty:n});need-=n}
+  return {picks,short:need>0?need:0};
+}
+const cidOk=c=>{if(!/^\d{13}$/.test(c))return false;let s=0;for(let i=0;i<12;i++)s+=+c[i]*(13-i);return (11-s%11)%10===+c[12]};
+
+/* ---------- ส่วนประกอบ ---------- */
+function allergyChips(p){
+  if(p.alStatus==='none')return '<span class="chip ok">ไม่มีประวัติแพ้ยา</span>';
+  return p.allergies.map(a=>`<span class="chip bad">แพ้ ${esc(agentName(a.agent))}: ${esc(a.reaction)}</span>`).join('');
+}
+function banner(p,v){
+  return `<div class="ban"><div><span class="nm">${esc(p.name)}</span> <span class="mut">HN ${esc(p.hn)} · ${age(p.dob)} ปี · ${p.sex==='F'?'หญิง':'ชาย'} · สิทธิ์ ${RIGHTS[p.rights]}${v?` · คิว ${esc(v.q)}`:''}</span></div>
+  <div class="chips">${allergyChips(p)}</div>
+  ${p.meds.length?`<div class="mut">ยาที่ใช้ประจำ: ${p.meds.map(c=>esc(D[c].name)).join(', ')}</div>`:''}</div>`;
+}
+const esiB=e=>e?`<span class="esi e${e}">ESI ${e}</span>`:'';
+function listPane(status,tab){
+  const vs=byPrio(todayV().filter(v=>v.status===status));
+  if(!vs.length)return `<div class="panel mut">ไม่มีผู้ป่วย${ST[status]}</div>`;
+  return `<div class="list">${vs.map(v=>{const p=pt(v.hn);return `<button class="item" data-a="sel" data-tab="${tab}" data-vn="${v.vn}" aria-current="${ui.sel[tab]===v.vn}">
+   <span class="q">${esc(v.q)}</span><span>${esc(p.name)} ${esiB(v.tri?.esi)}</span><span class="mut">รอ ${mins(since(v))} นาที · ${CH[v.ch]}</span></button>`}).join('')}</div>`;
+}
+function pickSel(status,tab){
+  const vs=byPrio(todayV().filter(v=>v.status===status));
+  if(!vs.find(v=>v.vn===ui.sel[tab]))ui.sel[tab]=vs[0]?.vn;
+  return ui.sel[tab]?vt(ui.sel[tab]):null;
+}
+const vitals=t=>t?`น้ำหนัก ${t.w} กก. · BP ${t.sys}/${t.dia} · ชีพจร ${t.p} · T ${t.temp}°C · RR ${t.rr} · SpO₂ ${t.o2}% · อาการสำคัญ: ${esc(t.cc)}`:'ยังไม่ได้ซักประวัติ';
+const sig=r=>{const d=D[r.code];return `รับประทานครั้งละ ${r.dose} ${d.unit} ${FREQ[r.freq][1]}${MEAL[r.meal]?' '+MEAL[r.meal]:''}`};
+function waitEstimate(){
+  const ahead=todayV().filter(v=>v.status==='triage'||v.status==='doctor').length;
+  const done=todayV().map(v=>{const a=v.log.find(x=>x.s==='doctor'),b=v.log.find(x=>x.s==='pharmacy'||x.s==='payment');return a&&b?(b.t-a.t)/60000:null}).filter(x=>x);
+  const per=done.length?Math.max(5,Math.round(done.reduce((s,x)=>s+x,0)/done.length)):10;
+  return {ahead,per,min:ahead*per};
+}
+
+/* ---------- หน้าจอ ---------- */
+const V={};
+V.overview=()=>{
+  const vs=todayV(),w=waitEstimate();
+  const cnt=Object.keys(ST).map(s=>[s,vs.filter(v=>v.status===s).length]);
+  const max=Math.max(1,...cnt.map(c=>c[1]));
+  const A=S.alerts,hard=A.filter(a=>a.lvl==='hard').length,soft=A.filter(a=>a.lvl==='soft'),ov=soft.filter(a=>a.act==='overridden').length;
+  const near=S.lots.filter(l=>l.qty>0&&l.exp<dayOff(90));
+  return `<div class="kpi">
+   <div class="hi"><span>ผู้ป่วยวันนี้</span><b>${vs.length}</b><span>${cnt[4][1]} รายเสร็จแล้ว</span></div>
+   <div><span>เวลารอโดยประมาณ (คิวใหม่)</span><b>${w.min} นาที</b><span class="mut">${w.ahead} คนก่อนหน้า × ${w.per} นาที/คน</span></div>
+   <div><span>ระบบบล็อกการสั่งยา (hard stop)</span><b>${hard}</b><span class="mut">ครั้ง</span></div>
+   <div><span>คำเตือนที่ถูก override</span><b>${soft.length?Math.round(ov/soft.length*100):0}%</b><span class="mut">${ov} จาก ${soft.length} ครั้ง</span></div>
+   <div><span>Lot ยาหมดอายุ/ใกล้หมดอายุ (90 วัน)</span><b>${near.length}</b><span class="mut">ดูในคลังยา</span></div>
+  </div>
+  <div class="half">
+   <div class="panel"><h2>ผู้ป่วยแต่ละจุดตอนนี้</h2>${cnt.map(([s,n])=>`<div class="bar"><span>${ST[s]}</span><i style="width:${n/max*100}%"></i><span class="num">${n}</span></div>`).join('')}
+    <h3 style="margin-top:20px">ประวัติการเตือนยา</h3>
+    ${A.length?`<div class="scroll"><table><thead><tr><th>เวลา</th><th>ระดับ</th><th>เรื่อง</th><th>ผล</th></tr></thead><tbody>${A.slice(0,8).map(a=>`<tr><td>${tm(a.t)}</td><td>${a.lvl}</td><td>${esc(a.msg)}</td><td>${{blocked:'บล็อก',overridden:'override: '+esc(a.reason),cancelled:'แพทย์ยกเลิก',shown:'แสดงข้อมูล'}[a.act]}</td></tr>`).join('')}</tbody></table></div>`:'<p class="mut">ยังไม่มี ลองสั่ง Amoxicillin ให้คุณสมศรี (แพ้ Penicillin) ในห้องตรวจ</p>'}
+   </div>
+   <form class="panel" id="fInc"><h2>รายงานอุบัติการณ์ / near miss</h2>
+    <div class="g"><label>ประเภท<select id="incT">${['จ่ายยาผิดคน','สั่งยาที่ผู้ป่วยแพ้','เก็บสิ่งส่งตรวจผิด tube','ระบบล่ม/ใช้งานไม่ได้','เครื่องพิมพ์ใช้งานไม่ได้','คัดกรองฉุกเฉินล่าช้า','อื่น ๆ'].map(x=>`<option>${x}</option>`).join('')}</select></label>
+    <label>HN (ถ้ามี)<input id="incH" inputmode="numeric"></label></div>
+    <label>รายละเอียด<textarea id="incD"></textarea></label>
+    <p><button class="pri">บันทึกอุบัติการณ์</button></p>
+    ${S.inc.length?`<table class="stack"><thead><tr><th>เวลา</th><th>ประเภท</th><th>รายละเอียด</th><th>ผู้รายงาน</th></tr></thead><tbody>${S.inc.slice(0,10).map(i=>`<tr><td>${tm(i.t)}</td><td>${esc(i.type)}</td><td>${esc(i.d)}</td><td>${esc(i.u)}</td></tr>`).join('')}</tbody></table>`:'<p class="mut">ยังไม่มีรายงาน</p>'}
+   </form>
+  </div>`;
+};
+
+V.reg=()=>{
+  return `${ui.msg?.ticket?ticket(ui.msg.ticket):''}
+  <div class="half">
+   <div><h2>ค้นหาผู้ป่วยเก่า</h2>
+    <div class="g"><label>ค้นหา<input id="q" value="${esc(ui.q)}" placeholder="ชื่อ, HN หรือเลขบัตรประชาชน" autocomplete="off"></label>
+    <label>ช่องทางที่มา<select id="ch">${Object.entries(CH).map(([k,n])=>`<option value="${k}"${ui.ch===k?' selected':''}>${n}</option>`).join('')}</select></label></div>
+    <div id="res" style="margin-top:12px">${regResults()}</div></div>
+   <form class="panel" id="fNew"><h2>ลงทะเบียนผู้ป่วยใหม่</h2>
+    <p><button type="button" class="mint" data-a="card">อ่านบัตรประชาชน (จำลอง)</button></p>
+    <div class="g">
+     <label>เลขบัตรประชาชน<input id="nCid" inputmode="numeric" maxlength="13"></label>
+     <label>ชื่อ-นามสกุล (มีคำนำหน้า)<input id="nName"></label>
+     <label>วันเกิด<input id="nDob" type="date"></label>
+     <label>เพศ<select id="nSex"><option value="F">หญิง</option><option value="M">ชาย</option></select></label>
+     <label>โทรศัพท์<input id="nTel" inputmode="tel"></label>
+     <label>สิทธิ์การรักษา<select id="nRt">${Object.entries(RIGHTS).map(([k,n])=>`<option value="${k}">${n}</option>`).join('')}</select></label>
+    </div>
+    <fieldset style="margin-top:12px"><legend>ประวัติแพ้ยา (บังคับตอบ ห้ามเว้นว่าง)</legend>
+     <label class="radio"><input type="radio" name="al" id="alN" value="none"> ไม่มีประวัติแพ้ยา (ถามผู้ป่วยแล้ว)</label>
+     <label class="radio"><input type="radio" name="al" id="alY" value="yes"> มีประวัติแพ้ยา</label>
+     <div class="g"><label>แพ้ยา/กลุ่มยา<select id="alAg">${Object.entries(GROUPS).map(([k,n])=>`<option value="g:${k}">${n}</option>`).join('')}${DRUGS.map(d=>`<option value="d:${d.code}">${esc(d.name)}</option>`).join('')}</select></label>
+     <label>อาการที่แพ้<input id="alRe" placeholder="เช่น ผื่น ปากบวม"></label></div>
+    </fieldset>
+    <p id="nErr" class="err" role="alert"></p>
+    <button class="pri">บันทึกและออกคิว</button>
+   </form>
+  </div>`;
+};
+function regResults(){
+  const q=ui.q.trim().toLowerCase();
+  const ps=q?S.P.filter(p=>p.name.toLowerCase().includes(q)||p.hn.includes(q)||p.cid.includes(q)):S.P.slice(-6).reverse();
+  if(!ps.length)return '<p class="mut">ไม่พบผู้ป่วย ลงทะเบียนใหม่ได้ทางขวา</p>';
+  return `<div class="list">${ps.map(p=>{const open=todayV().find(v=>v.hn===p.hn&&v.status!=='done');return `<div class="panel" style="padding:12px">
+   <b>${esc(p.name)}</b> <span class="mut">HN ${esc(p.hn)} · ${age(p.dob)} ปี · ${RIGHTS[p.rights]}</span><div class="chips">${allergyChips(p)}</div>
+   ${open?`<span class="mut">มี visit วันนี้แล้ว: คิว ${esc(open.q)} (${ST[open.status]})</span>`:`<button data-a="open" data-hn="${p.hn}">ออกคิวตรวจวันนี้</button>`}</div>`}).join('')}</div>`;
+}
+const ticket=t=>`<div class="ticket" role="status"><span class="big">${esc(t.q)}</span><div><b>${esc(t.name)}</b><br>${CH[t.ch]} · มีผู้ป่วยก่อนหน้า ${t.ahead} คน · รอประมาณ ${t.min} นาที<br><span style="font-size:14px">ผู้ป่วยที่มี LINE จะได้รับแจ้งเตือนเมื่อใกล้ถึงคิว (ฟีเจอร์เฟส 2)</span></div><button type="button" data-a="closeMsg">ปิด</button></div>`;
+
+V.queue=()=>{
+  const vs=todayV();
+  return `<div class="cols">${Object.keys(ST).map(s=>{const list=s==='done'?vs.filter(v=>v.status===s):byPrio(vs.filter(v=>v.status===s));return `<div class="col"><h3>${ST[s]}<span class="mut">${list.length}</span></h3><div class="list">${list.map(v=>{const p=pt(v.hn);return `<button class="item" data-a="go" data-vn="${v.vn}"><span class="q">${esc(v.q)}</span><span>${esc(p.name)} ${esiB(v.tri?.esi)}</span><span class="mut">${s==='done'?'เสร็จ '+tm(since(v)):'รอ '+mins(since(v))+' นาที'} · ${CH[v.ch]}</span></button>`}).join('')||'<p class="mut">ว่าง</p>'}</div></div>`}).join('')}</div>
+  <p class="note">ผู้ป่วยเรียงตามระดับความเร่งด่วน (ESI) ก่อน แล้วตามเวลาที่รอ · กดที่ชื่อเพื่อไปยังจุดบริการนั้น (ถ้าบทบาทของคุณเข้าถึงได้)</p>`;
+};
+
+V.triage=()=>{
+  const v=pickSel('triage','triage');
+  return `<div class="two"><div><h2>รอซักประวัติ</h2>${listPane('triage','triage')}</div><div>${v?triageForm(v):'<p class="mut">เลือกผู้ป่วยจากรายการ</p>'}</div></div>`;
+};
+function triageForm(v){
+  const p=pt(v.hn);
+  const f=(id,l,ph,mode='decimal')=>`<label>${l}<input id="${id}" inputmode="${mode}" placeholder="${ph}"></label>`;
+  return `${banner(p,v)}<form id="fTri">
+   <div class="g">${f('tW','น้ำหนัก (กก.)','60')}${f('tSys','BP ตัวบน','120','numeric')}${f('tDia','BP ตัวล่าง','80','numeric')}${f('tP','ชีพจร','80','numeric')}${f('tT','อุณหภูมิ °C','37.0')}${f('tRR','อัตราหายใจ','18','numeric')}${f('tO2','SpO₂ %','98','numeric')}</div>
+   <label style="margin-top:10px">อาการสำคัญ (Chief complaint)<textarea id="tCC"></textarea></label>
+   <label style="margin-top:10px">ระดับความเร่งด่วน (ESI)<select id="tESI">
+    <option value="1">ESI 1 ช่วยชีวิตทันที</option><option value="2">ESI 2 เสี่ยงสูง/สัญญาณชีพผิดปกติ</option><option value="3" selected>ESI 3 ต้องใช้ทรัพยากรหลายอย่าง</option><option value="4">ESI 4 ใช้ทรัพยากร 1 อย่าง</option><option value="5">ESI 5 ไม่ต้องใช้ทรัพยากร</option></select></label>
+   <div id="tWarn"></div>
+   <p id="tErr" class="err" role="alert"></p>
+   <button class="pri">บันทึกและส่งพบแพทย์</button></form>`;
+}
+
+V.exam=()=>{
+  const v=pickSel('doctor','exam');
+  return `<div class="two"><div><h2>รอพบแพทย์</h2>${listPane('doctor','exam')}</div><div>${v?examForm(v):'<p class="mut">ไม่มีผู้ป่วยรอตรวจ</p>'}</div></div>`;
+};
+function examForm(v){
+  const p=pt(v.hn);
+  const q=ui.dxq.trim().toLowerCase();
+  const dxRes=q?ICD.filter(([c,n])=>(c+' '+n).toLowerCase().includes(q)&&!v.dx.includes(c)).slice(0,6):[];
+  const pe=ui.pending&&ui.pending.vn===v.vn?ui.pending:null;
+  return `${banner(p,v)}
+  <p class="mut">${vitals(v.tri)}</p>
+  <div class="g" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))">
+   ${[['s','S: อาการ'],['o','O: ตรวจร่างกาย'],['a','A: ประเมิน'],['p','P: แผนการรักษา']].map(([k,l])=>`<label>${l}<textarea data-soap="${k}">${esc(v.soap[k])}</textarea></label>`).join('')}
+  </div>
+  <h3 style="margin-top:16px">การวินิจฉัย (ICD-10)</h3>
+  <div class="chips">${v.dx.map(c=>`<span class="chip">${esc(c)} ${esc(ICD.find(x=>x[0]===c)?.[1])} <button type="button" data-a="rmDx" data-c="${esc(c)}" aria-label="ลบ" style="min-height:24px;padding:0 6px;border:0">×</button></span>`).join('')||'<span class="mut">ยังไม่ได้ลงรหัสโรค</span>'}</div>
+  <input id="dxq" value="${esc(ui.dxq)}" placeholder="พิมพ์รหัสหรือชื่อโรค เช่น J00, hypertension" autocomplete="off">
+  <div class="row" style="margin-top:6px">${dxRes.map(([c,n])=>`<button type="button" data-a="addDx" data-c="${c}">${c} ${esc(n)}</button>`).join('')}</div>
+  <h3 style="margin-top:16px">สั่งยา</h3>
+  <form id="fRx" class="g">
+   <label style="grid-column:span 2">ยา<select id="rxD">${DRUGS.map(d=>`<option value="${d.code}">${esc(d.name)} (คงเหลือ ${stockOf(d.code)})</option>`).join('')}</select></label>
+   <label>ครั้งละ<input id="rxN" type="number" min="0.5" step="0.5" value="1"></label>
+   <label>ความถี่<select id="rxF">${Object.entries(FREQ).map(([k,f])=>`<option value="${k}">${f[1]}</option>`).join('')}</select></label>
+   <label>กี่วัน<input id="rxDays" type="number" min="1" value="5"></label>
+   <label>เวลา<select id="rxM">${Object.entries(MEAL).map(([k,n])=>`<option value="${k}">${n||'ไม่ระบุ'}</option>`).join('')}</select></label>
+   <button class="pri" style="align-self:end">เพิ่มยา</button>
+  </form>
+  ${pe?pendingBox(pe):''}
+  ${rxTable(v,true)}
+  <p id="eErr" class="err" role="alert"></p>
+  <div class="row"><button class="pri" data-a="finishExam">${v.rx.length?'ส่งห้องยา':'ส่งชำระเงิน (ไม่มียา)'}</button></div>`;
+}
+function pendingBox(pe){
+  const hard=pe.alerts.filter(a=>a.lvl==='hard');
+  if(hard.length)return `<div class="alert hard" role="alert"><b>ระบบไม่อนุญาตให้สั่ง ${esc(D[pe.item.code].name)}</b>${hard.map(a=>esc(a.msg)).join('<br>')}<p style="margin:8px 0 0"><button type="button" data-a="ovCancel">รับทราบ เลือกยาอื่น</button></p></div>`;
+  const soft=pe.alerts.filter(a=>a.lvl==='soft');
+  return `<div class="alert soft" role="alert"><b>คำเตือน: ${esc(D[pe.item.code].name)}</b>${soft.map(a=>esc(a.msg)).join('<br>')}
+   <label style="margin-top:8px;color:inherit">ถ้ายืนยันจะสั่ง ต้องระบุเหตุผล<input id="ovR" placeholder="เช่น เคยใช้ยานี้ได้ไม่แพ้, ปรึกษาแล้ว"></label>
+   <div class="row" style="margin-top:8px"><button type="button" data-a="ovCancel">ยกเลิกยานี้</button><button type="button" class="pri" data-a="ovOk">ยืนยันสั่งพร้อมเหตุผล</button></div></div>`;
+}
+function rxTable(v,edit){
+  if(!v.rx.length)return '<p class="mut">ยังไม่มีรายการยา</p>';
+  return `<table class="stack" style="margin:12px 0"><thead><tr><th>ยา</th><th>วิธีใช้</th><th class="num">จำนวน</th><th>หมายเหตุ</th>${edit?'<th></th>':''}</tr></thead><tbody>${v.rx.map((r,i)=>`<tr><td><b>${esc(D[r.code].name)}</b></td><td>${esc(sig(r))} × ${r.days} วัน</td><td class="num">${r.qty} ${D[r.code].unit}</td><td>${r.reason?`<span class="chip" style="background:var(--ambbg);color:var(--amb)">override: ${esc(r.reason)}</span> `:''}${r.notes.map(n=>`<span class="mut">${esc(n)}</span>`).join('<br>')}</td>${edit?`<td><button type="button" data-a="rmRx" data-i="${i}">ลบ</button></td>`:''}</tr>`).join('')}</tbody></table>`;
+}
+function checkRx(p,v,item){
+  const d=D[item.code],out=[];
+  for(const a of p.allergies){
+    if(hit(a.agent,d))out.push({lvl:'hard',msg:`ผู้ป่วยแพ้ ${agentName(a.agent)} (${a.reaction})`});
+    else if(a.agent.startsWith('g:')&&(CROSS[a.agent.slice(2)]||[]).includes(d.group))out.push({lvl:'soft',msg:`อาจแพ้ข้ามกลุ่ม: ผู้ป่วยแพ้ ${agentName(a.agent)} (${a.reaction})`});
+  }
+  if(v.rx.some(r=>r.code===d.code))out.push({lvl:'hard',msg:'มียานี้ในใบสั่งยาแล้ว'});
+  else if(v.rx.some(r=>D[r.code].group===d.group))out.push({lvl:'soft',msg:`ซ้ำซ้อน: มียา${GROUPS[d.group]}ในใบสั่งแล้ว`});
+  const others=[...v.rx.map(r=>D[r.code]),...p.meds.map(c=>D[c])];
+  for(const x of INTER)for(const o of others)if((hit(x.a,d)&&hit(x.b,o))||(hit(x.b,d)&&hit(x.a,o)))out.push({lvl:'soft',msg:`ยาตีกัน: ${x.msg}${p.meds.includes(o.code)?' (ยาประจำของผู้ป่วย)':''}`});
+  if(p.meds.includes(d.code))out.push({lvl:'info',msg:'ผู้ป่วยมียานี้ใช้ประจำอยู่แล้ว (สั่งต่อเนื่อง)'});
+  if(age(p.dob)>=65&&d.group==='nsaid')out.push({lvl:'info',msg:'ผู้สูงอายุ: ระวังผลต่อไตและกระเพาะ ใช้ขนาดต่ำสุดในระยะสั้น'});
+  if(stockOf(d.code)<item.qty)out.push({lvl:'soft',msg:`สต๊อกไม่พอ (คงเหลือ ${stockOf(d.code)} ${d.unit})`});
+  return out;
+}
+const recAlerts=(v,item,alerts,act,reason='')=>alerts.filter(a=>a.lvl!=='info'||act==='shown').forEach(a=>S.alerts.unshift({t:Date.now(),vn:v.vn,hn:v.hn,code:item.code,lvl:a.lvl,msg:a.msg,act:a.lvl==='hard'?'blocked':act,reason}));
+
+V.pharmacy=()=>{
+  const v=pickSel('pharmacy','pharmacy');
+  return `<div class="two"><div><h2>รอรับยา</h2>${listPane('pharmacy','pharmacy')}</div><div>${v?pharmForm(v):'<p class="mut">ไม่มีผู้ป่วยรอรับยา</p>'}</div></div>`;
+};
+function pharmForm(v){
+  const p=pt(v.hn),ok=ui.verified[v.vn];
+  const alloc=v.rx.map(r=>({r,...fefo(r.code,r.qty)}));
+  const short=alloc.some(a=>a.short);
+  const ovr=S.alerts.filter(a=>a.vn===v.vn&&a.act==='overridden');
+  return `${banner(p,v)}
+  <p class="mut">วินิจฉัย: ${v.dx.map(c=>esc(c+' '+(ICD.find(x=>x[0]===c)?.[1]||''))).join(', ')}</p>
+  ${ovr.length?`<div class="alert soft"><b>แพทย์ override คำเตือน ${ovr.length} รายการ: เภสัชกรควรทบทวน</b>${ovr.map(a=>`${esc(a.msg)} · เหตุผล: ${esc(a.reason)}`).join('<br>')}</div>`:''}
+  <h3>ยาและ lot ที่จะจ่าย (หมดอายุก่อน จ่ายก่อน)</h3>
+  <table class="stack"><thead><tr><th>ยา</th><th class="num">จำนวน</th><th>Lot ที่ตัด</th><th>วิธีใช้</th></tr></thead><tbody>${alloc.map(a=>`<tr><td><b>${esc(D[a.r.code].name)}</b></td><td class="num">${a.r.qty} ${D[a.r.code].unit}</td><td>${a.picks.map(x=>`${esc(x.lot)} (หมดอายุ ${thD(x.exp)}) × ${x.qty}`).join('<br>')}${a.short?`<span class="err">ขาด ${a.short}</span>`:''}</td><td>${esc(sig(a.r))}</td></tr>`).join('')}</tbody></table>
+  <details style="margin:12px 0"><summary>ดูตัวอย่างฉลากยา</summary>${alloc.map(a=>`<div class="label"><b>${esc(D[a.r.code].name)}</b> · ${a.r.qty} ${D[a.r.code].unit}<br>${esc(p.name)} · HN ${esc(p.hn)} · ${thD(today())}<br><b>${esc(sig(a.r))}</b><br><span class="mut">Lot ${a.picks.map(x=>esc(x.lot)).join(', ')} · หมดอายุ ${a.picks[0]?thD(a.picks[0].exp):'-'}</span></div>`).join('')}</details>
+  <div class="panel"><h3>ยืนยันตัวผู้ป่วย 2 อย่าง ก่อนส่งมอบยา</h3>
+   ${ok?'<div class="alert ok"><b>ยืนยันตัวตนตรงกันแล้ว</b>ส่งมอบยาได้</div>':`<p class="mut">ถามชื่อ-นามสกุลจากปากผู้ป่วย และสแกนบัตรหรือพิมพ์ HN กับปีเกิด (พ.ศ.) ที่ผู้ป่วยบอก</p>
+   <form id="fId" class="g"><label>HN จากบัตร/สแกน<input id="idHN" inputmode="numeric"></label><label>ปีเกิด พ.ศ. ที่ผู้ป่วยบอก<input id="idY" inputmode="numeric" maxlength="4"></label><button class="mint" style="align-self:end">ตรวจสอบ</button></form><p id="idErr" class="err" role="alert"></p>`}
+  </div>
+  <div class="row" style="margin-top:12px"><button class="pri" data-a="dispense" ${ok&&!short?'':'disabled'}>จ่ายยาและตัดสต๊อก</button><button data-a="backDoc">ส่งกลับแพทย์ (ขอแก้ใบสั่งยา)</button></div>
+  ${short?'<p class="err">สต๊อกไม่พอ ให้รับยาเข้าคลังก่อน หรือส่งกลับแพทย์</p>':''}`;
+}
+
+const billOf=v=>{const items=[{n:'ค่าบริการทางการแพทย์',q:1,p:FEE},...v.rx.map(r=>({n:D[r.code].name,q:r.qty,p:D[r.code].price}))];const total=items.reduce((s,i)=>s+i.q*i.p,0);const copay=pt(v.hn).rights==='cash'?total:0;return {items,total,copay,cover:total-copay}};
+V.billing=()=>{
+  const v=pickSel('payment','billing');
+  const rc=ui.receipt&&S.bills.find(b=>b.vn===ui.receipt);
+  return `${rc?receipt(rc):''}<div class="two"><div><h2>รอชำระเงิน</h2>${listPane('payment','billing')}</div><div>${v?billForm(v):'<p class="mut">ไม่มีผู้ป่วยรอชำระเงิน</p>'}</div></div>
+  ${S.bills.length?`<h3 style="margin-top:24px">ใบเสร็จวันนี้</h3><div class="scroll"><table><thead><tr><th>เลขที่</th><th>เวลา</th><th>ผู้ป่วย</th><th class="num">ยอดรวม</th><th class="num">ผู้ป่วยจ่าย</th><th></th></tr></thead><tbody>${S.bills.filter(b=>ymd(new Date(b.t))===today()).map(b=>`<tr><td>${esc(b.no)}</td><td>${tm(b.t)}</td><td>${esc(pt(b.hn).name)}</td><td class="num">${baht(b.total)}</td><td class="num">${baht(b.copay)}</td><td><button data-a="showRc" data-vn="${b.vn}">ดู</button></td></tr>`).join('')}</tbody></table></div>`:''}`;
+};
+function billForm(v){
+  const p=pt(v.hn),b=billOf(v);
+  return `${banner(p,v)}<table><thead><tr><th>รายการ</th><th class="num">จำนวน</th><th class="num">ราคา</th><th class="num">รวม</th></tr></thead><tbody>${b.items.map(i=>`<tr><td>${esc(i.n)}</td><td class="num">${i.q}</td><td class="num">${baht(i.p)}</td><td class="num">${baht(i.q*i.p)}</td></tr>`).join('')}
+   <tr><td colspan="3"><b>รวม</b></td><td class="num"><b>${baht(b.total)}</b></td></tr>
+   <tr><td colspan="3">เบิกตามสิทธิ์ ${RIGHTS[p.rights]}</td><td class="num">${baht(b.cover)}</td></tr>
+   <tr><td colspan="3"><b>ผู้ป่วยชำระ</b></td><td class="num"><b>${baht(b.copay)}</b></td></tr></tbody></table>
+  <p class="mut">การคำนวณสิทธิ์ในต้นแบบนี้เป็นแบบง่าย (เงินสดจ่ายเต็ม สิทธิ์อื่นเบิกได้ทั้งหมด) ยังไม่ใช่กฎจริงของแต่ละกองทุน</p>
+  <div class="g"><label>ชำระโดย<select id="payM"><option>เงินสด</option><option>โอน/QR พร้อมเพย์</option><option>บัตรเครดิต</option><option>ไม่มียอดชำระ (เบิกตามสิทธิ์)</option></select></label><button class="pri" data-a="pay" style="align-self:end">รับชำระและออกใบเสร็จ</button></div>`;
+}
+const receipt=b=>{const p=pt(b.hn);return `<div class="panel" style="max-width:460px;margin:0 auto 20px;background:var(--bg);border:2px solid var(--ink)" role="status">
+ <h3>ใบเสร็จรับเงิน ${esc(b.no)}</h3><p class="mut">คลินิกตัวอย่าง · ${thD(ymd(new Date(b.t)))} ${tm(b.t)}</p>
+ <p>${esc(p.name)} · HN ${esc(p.hn)} · สิทธิ์ ${RIGHTS[p.rights]}</p>
+ <table><tbody>${b.items.map(i=>`<tr><td>${esc(i.n)} × ${i.q}</td><td class="num">${baht(i.q*i.p)}</td></tr>`).join('')}<tr><td>รวม</td><td class="num">${baht(b.total)}</td></tr><tr><td>เบิกตามสิทธิ์</td><td class="num">${baht(b.cover)}</td></tr><tr><td><b>ชำระ (${esc(b.method)})</b></td><td class="num"><b>${baht(b.copay)}</b></td></tr></tbody></table>
+ <p class="mut">ผู้รับเงิน: ${esc(b.u)}</p><button data-a="closeRc">ปิด</button></div>`};
+
+V.stock=()=>{
+  const rows=DRUGS.map(d=>{const ls=S.lots.filter(l=>l.code===d.code&&l.qty>0).sort((a,b)=>a.exp<b.exp?-1:1);const good=stockOf(d.code);const exp=ls.filter(l=>l.exp<today());const near=ls.filter(l=>l.exp>=today()&&l.exp<dayOff(90));
+    const st=good===0?'หมด':good<30?'ต่ำกว่าจุดสั่งซื้อ':'';
+    return {d,ls,good,exp,near,st}});
+  return `<div class="half">
+  <div style="grid-column:1/-1"><h2>คลังยา (ห้องยาคลินิก)</h2><div class="scroll"><table><thead><tr><th>รหัส</th><th>ยา</th><th>กลุ่ม</th><th class="num">ใช้ได้</th><th>Lot (หมดอายุ: คงเหลือ)</th><th>สถานะ</th></tr></thead><tbody>
+  ${rows.map(x=>`<tr><td>${x.d.code}</td><td>${esc(x.d.name)}</td><td>${GROUPS[x.d.group]}</td><td class="num"><b>${x.good}</b> ${x.d.unit}</td><td>${x.ls.map(l=>`<span class="${l.exp<today()?'err':''}">${esc(l.lot)} ${thD(l.exp)}: ${l.qty}</span>`).join('<br>')}</td><td>${[x.st&&`<span class="chip bad">${x.st}</span>`,x.exp.length&&'<span class="chip bad">มี lot หมดอายุ ห้ามจ่าย</span>',x.near.length&&'<span class="chip" style="background:var(--ambbg);color:var(--amb)">ใกล้หมดอายุ</span>'].filter(Boolean).join(' ')}</td></tr>`).join('')}
+  </tbody></table></div></div>
+  <form class="panel" id="fRecv"><h2>รับยาเข้าคลัง</h2>
+   <label>สแกนบาร์โค้ด (หรือพิมพ์)<input id="bc" inputmode="numeric" placeholder="เช่น 8850001000042"></label>
+   <div class="g" style="margin-top:10px"><label style="grid-column:1/-1">ยา<select id="rcD">${DRUGS.map(d=>`<option value="${d.code}">${esc(d.name)}</option>`).join('')}</select></label>
+   <label>เลข Lot<input id="rcL"></label><label>วันหมดอายุ<input id="rcE" type="date"></label><label>จำนวน<input id="rcQ" type="number" min="1"></label></div>
+   <p id="rcErr" class="err" role="alert"></p><button class="pri">รับเข้า</button></form>
+  <div class="panel"><h2>ความเคลื่อนไหวล่าสุด</h2>${S.moves.length?`<table class="stack"><thead><tr><th>เวลา</th><th>ประเภท</th><th>ยา</th><th>Lot</th><th class="num">จำนวน</th></tr></thead><tbody>${S.moves.slice(0,12).map(m=>`<tr><td>${tm(m.t)}</td><td>${m.type}</td><td>${esc(D[m.code].name)}</td><td>${esc(m.lot)}</td><td class="num">${m.qty>0?'+':''}${m.qty}</td></tr>`).join('')}</tbody></table>`:'<p class="mut">ยังไม่มี</p>'}</div>
+  </div>`;
+};
+
+V.audit=()=>{
+  const q=ui.auditQ.trim().toLowerCase();
+  const rows=S.audit.filter(a=>!q||a.hn.includes(q)||a.u.toLowerCase().includes(q)||a.a.toLowerCase().includes(q));
+  return `<h2>Audit log: ใครเปิดดูหรือแก้ไขอะไร เมื่อไร</h2><label style="max-width:420px">กรองตาม HN ผู้ใช้ หรือการกระทำ<input id="aq" value="${esc(ui.auditQ)}" autocomplete="off"></label>
+  <div id="aRes">${auditTable(rows)}</div>`;
+};
+const auditTable=rows=>`<table class="stack" style="margin-top:12px"><thead><tr><th>เวลา</th><th>ผู้ใช้</th><th>การกระทำ</th><th>HN</th></tr></thead><tbody>${rows.slice(0,200).map(a=>`<tr><td>${thD(ymd(new Date(a.t)))} ${tm(a.t)}</td><td>${esc(a.u)}</td><td>${esc(a.a)}</td><td>${esc(a.hn)}</td></tr>`).join('')}</tbody></table>`;
+
+/* ---------- วาดหน้า ---------- */
+function render(){
+  const R=ROLES[ui.role];
+  if(!R.tabs.includes(ui.tab))ui.tab=R.tabs[0];
+  $('role').innerHTML=Object.entries(ROLES).map(([k,r])=>`<option value="${k}"${k===ui.role?' selected':''}>${r.n}</option>`).join('');
+  const vs=todayV(),badge={triage:'triage',exam:'doctor',pharmacy:'pharmacy',billing:'payment'};
+  $('nav').innerHTML=R.tabs.map(t=>{const n=badge[t]?vs.filter(v=>v.status===badge[t]).length:0;return `<button data-a="tab" data-t="${t}" aria-current="${ui.tab===t}">${TABS[t]}${n?`<span class="n">${n}</span>`:''}</button>`}).join('');
+  $('main').innerHTML=V[ui.tab]()+'<p class="note">ต้นแบบนี้เก็บข้อมูลไว้ในเบราว์เซอร์ของคุณเท่านั้น ข้อมูลผู้ป่วยทั้งหมดเป็นข้อมูลสมมติ ห้ามใช้ข้อมูลผู้ป่วยจริง</p>';
+}
+const commit=()=>{save();render()};
+
+/* ---------- เหตุการณ์ ---------- */
+const acts={
+  tab:e=>{ui.tab=e.dataset.t;ui.pending=null},
+  sel:e=>{ui.sel[e.dataset.tab]=e.dataset.vn;ui.pending=null;const v=vt(e.dataset.vn);log(`เปิดดูข้อมูลผู้ป่วย (${TABS[e.dataset.tab]})`,v.hn)},
+  go:e=>{const v=vt(e.dataset.vn),t=STAB[v.status];if(t&&ROLES[ui.role].tabs.includes(t)){ui.tab=t;ui.sel[t]=v.vn;log(`เปิดดูข้อมูลผู้ป่วย (${TABS[t]})`,v.hn)}},
+  closeMsg:()=>{ui.msg=null},
+  card:()=>{
+    const first=['นายสมชาย','นางวิไล','น.ส.พรทิพย์','นายธนกร','นางบุญมี'],last=['ศรีสุข','วงศ์ใหญ่','ทองดี','แสงทอง','บุญมา'];
+    const r=a=>a[Math.floor(Math.random()*a.length)];
+    let c='1'+String(Math.floor(Math.random()*1e11)).padStart(11,'0');let s=0;for(let i=0;i<12;i++)s+=+c[i]*(13-i);c+=(11-s%11)%10;
+    const nm=r(first)+' '+r(last);
+    $('nCid').value=c;$('nName').value=nm;$('nDob').value=`${1950+Math.floor(Math.random()*50)}-0${1+Math.floor(Math.random()*9)}-1${Math.floor(Math.random()*9)}`;$('nSex').value=nm.startsWith('นาย')?'M':'F';
+    return false;
+  },
+  open:e=>openVisit(e.dataset.hn),
+  addDx:e=>{const v=vt(ui.sel.exam);v.dx.push(e.dataset.c);ui.dxq='';log('บันทึกการวินิจฉัย '+e.dataset.c,v.hn)},
+  rmDx:e=>{const v=vt(ui.sel.exam);v.dx=v.dx.filter(c=>c!==e.dataset.c)},
+  rmRx:e=>{const v=vt(ui.sel.exam);const r=v.rx.splice(+e.dataset.i,1)[0];log('ลบยา '+D[r.code].name,v.hn)},
+  ovCancel:()=>{const pe=ui.pending;if(!pe.alerts.some(a=>a.lvl==='hard'))recAlerts(vt(pe.vn),pe.item,pe.alerts,'cancelled');ui.pending=null},
+  ovOk:()=>{const r=$('ovR').value.trim();if(!r){$('ovR').focus();$('ovR').placeholder='กรุณาระบุเหตุผลก่อนยืนยัน';return false}
+    const pe=ui.pending,v=vt(pe.vn);recAlerts(v,pe.item,pe.alerts,'overridden',r);
+    v.rx.push({...pe.item,reason:r,notes:pe.alerts.filter(a=>a.lvl==='info').map(a=>a.msg)});log(`สั่งยา ${D[pe.item.code].name} (override: ${r})`,v.hn);ui.pending=null},
+  finishExam:()=>{const v=vt(ui.sel.exam);if(!v.dx.length){$('eErr').textContent='กรุณาลงรหัสการวินิจฉัยอย่างน้อย 1 รหัส';return false}
+    if(ui.pending){$('eErr').textContent='ยังมีคำเตือนยาที่ยังไม่ได้ตัดสินใจ';return false}
+    setStatus(v,v.rx.length?'pharmacy':'payment');log('ปิดการตรวจ ส่ง'+(v.rx.length?'ห้องยา':'การเงิน'),v.hn)},
+  dispense:()=>{const v=vt(ui.sel.pharmacy);
+    for(const r of v.rx){const {picks}=fefo(r.code,r.qty);for(const x of picks){S.lots.find(l=>l.id===x.id).qty-=x.qty;S.moves.unshift({t:Date.now(),type:'จ่ายยา',code:r.code,lot:x.lot,qty:-x.qty,ref:v.vn})}r.picks=picks}
+    setStatus(v,'payment');log('จ่ายยาและตัดสต๊อก',v.hn)},
+  backDoc:()=>{const v=vt(ui.sel.pharmacy);setStatus(v,'doctor');delete ui.verified[v.vn];log('เภสัชกรส่งกลับแพทย์เพื่อแก้ใบสั่งยา',v.hn)},
+  pay:()=>{const v=vt(ui.sel.billing),b=billOf(v);S.billSeq++;
+    S.bills.unshift({no:'RC'+today().replace(/-/g,'').slice(2)+pad(S.billSeq,4),vn:v.vn,hn:v.hn,t:Date.now(),method:$('payM').value,u:user(),...b});
+    setStatus(v,'done');ui.receipt=v.vn;log('รับชำระเงิน '+baht(b.copay)+' บาท',v.hn)},
+  showRc:e=>{ui.receipt=e.dataset.vn},
+  closeRc:()=>{ui.receipt=null}
+};
+function openVisit(hn){
+  const p=pt(hn),d=today(),k=ui.ch;
+  const sq=S.seq[d]||(S.seq[d]={n:0,A:0,L:0,K:0,T:0});sq.n++;sq[k]++;
+  const w=waitEstimate();
+  const v={vn:'V'+d.replace(/-/g,'')+pad(sq.n,3),hn,q:k+pad(sq[k],3),ch:k,status:'triage',log:[{s:'triage',t:Date.now()}],tri:null,soap:{s:'',o:'',a:'',p:''},dx:[],rx:[]};
+  S.V.push(v);log(`ออกคิว ${v.q} (${CH[k]})`,hn);
+  ui.msg={ticket:{q:v.q,name:p.name,ch:k,ahead:w.ahead,min:w.min}};
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-a]');if(!b)return;
+  const r=acts[b.dataset.a]?.(b);if(r===false)return;commit();
+});
+$('role').addEventListener('change',e=>{ui.role=e.target.value;ui.pending=null;log('เปลี่ยนบทบาทเป็น '+ROLES[ui.role].n);commit()});
+$('reset').addEventListener('click',()=>{
+  if($('reset').dataset.c){S=seed();ui.sel={};ui.msg=null;ui.pending=null;ui.verified={};ui.receipt=null;$('reset').textContent='ล้างข้อมูลทดลอง';delete $('reset').dataset.c;commit()}
+  else{$('reset').dataset.c=1;$('reset').textContent='กดอีกครั้งเพื่อยืนยัน'}
+});
+document.addEventListener('input',e=>{
+  const t=e.target;
+  if(t.id==='q'){ui.q=t.value;$('res').innerHTML=regResults()}
+  else if(t.id==='aq'){ui.auditQ=t.value;const q=t.value.trim().toLowerCase();$('aRes').innerHTML=auditTable(S.audit.filter(a=>!q||a.hn.includes(q)||a.u.toLowerCase().includes(q)||a.a.toLowerCase().includes(q)))}
+  else if(t.id==='ch')ui.ch=t.value;
+  else if(t.dataset.soap){vt(ui.sel.exam).soap[t.dataset.soap]=t.value;save()}
+  else if(t.id==='dxq'){ui.dxq=t.value;const pos=t.selectionStart;render();const n=$('dxq');n.focus();n.setSelectionRange(pos,pos)}
+  else if(t.id==='bc'){const d=DRUGS.find(d=>d.bc===t.value.trim()||d.code===t.value.trim().toUpperCase());if(d){$('rcD').value=d.code;$('rcL').focus()}}
+});
+document.addEventListener('change',e=>{if(e.target.id==='ch')ui.ch=e.target.value});
+document.addEventListener('submit',e=>{
+  e.preventDefault();const id=e.target.id,n=x=>parseFloat($(x).value);
+  if(id==='fNew'){
+    const cid=$('nCid').value.trim(),name=$('nName').value.trim(),dob=$('nDob').value,al=$('alN').checked?'none':$('alY').checked?'yes':'';
+    const err=!cidOk(cid)?'เลขบัตรประชาชนไม่ถูกต้อง (ตรวจหลักสุดท้ายไม่ผ่าน)':S.P.some(p=>p.cid===cid)?'เลขบัตรนี้ลงทะเบียนแล้ว ค้นหาทางซ้าย':!name?'กรุณาใส่ชื่อ':!dob?'กรุณาใส่วันเกิด':!al?'กรุณาตอบประวัติแพ้ยา (ไม่มี หรือ มี)':al==='yes'&&!$('alRe').value.trim()?'กรุณาระบุอาการที่แพ้':'';
+    if(err){$('nErr').textContent=err;return}
+    const hn=pad(Math.max(...S.P.map(p=>+p.hn))+1,6);
+    S.P.push({hn,cid,name,dob,sex:$('nSex').value,phone:$('nTel').value.trim(),rights:$('nRt').value,alStatus:al,allergies:al==='yes'?[{agent:$('alAg').value,reaction:$('alRe').value.trim()}]:[],meds:[]});
+    log('ลงทะเบียนผู้ป่วยใหม่',hn);openVisit(hn);commit();
+  }
+  else if(id==='fTri'){
+    const v=vt(ui.sel.triage),t={w:n('tW'),sys:n('tSys'),dia:n('tDia'),p:n('tP'),temp:n('tT'),rr:n('tRR'),o2:n('tO2'),cc:$('tCC').value.trim(),esi:+$('tESI').value};
+    if(['w','sys','dia','p','temp','rr','o2'].some(k=>isNaN(t[k]))||!t.cc){$('tErr').textContent='กรุณากรอกสัญญาณชีพและอาการสำคัญให้ครบ';return}
+    const flags=[t.o2<92&&'SpO₂ ต่ำกว่า 92%',t.sys>=180&&'ความดันตัวบน ≥ 180',t.sys<90&&'ความดันตัวบน < 90',t.p>=130&&'ชีพจร ≥ 130',t.temp>=39.5&&'ไข้สูง ≥ 39.5°C',t.rr>=30&&'หายใจ ≥ 30 ครั้ง/นาที'].filter(Boolean);
+    if(flags.length&&t.esi>2&&!e.target.dataset.ack){e.target.dataset.ack=1;$('tWarn').innerHTML=`<div class="alert hard"><b>สัญญาณชีพเข้าเกณฑ์อันตราย</b>${flags.join(', ')}<br>แนะนำ ESI 2 และแจ้งแพทย์ทันที ถ้ายืนยันระดับเดิมให้กดบันทึกอีกครั้ง</div>`;return}
+    v.tri=t;setStatus(v,'doctor');log(`บันทึกซักประวัติ ESI ${t.esi}${flags.length?' (มี red flag)':''}`,v.hn);commit();
+  }
+  else if(id==='fRx'){
+    const v=vt(ui.sel.exam),p=pt(v.hn),code=$('rxD').value,dose=n('rxN'),freq=$('rxF').value,days=parseInt($('rxDays').value);
+    if(!(dose>0)||!(days>0))return;
+    const item={code,dose,freq,days,meal:$('rxM').value,qty:Math.ceil(dose*FREQ[freq][0]*days),notes:[]};
+    const al=checkRx(p,v,item);
+    if(al.some(a=>a.lvl!=='info')){ui.pending={vn:v.vn,item,alerts:al};if(al.some(a=>a.lvl==='hard')){recAlerts(v,item,al,'blocked');log(`ระบบบล็อกการสั่ง ${D[code].name}`,v.hn)}}
+    else{item.notes=al.map(a=>a.msg);if(al.length)recAlerts(v,item,al,'shown');v.rx.push(item);log('สั่งยา '+D[code].name,v.hn)}
+    commit();
+  }
+  else if(id==='fId'){
+    const v=vt(ui.sel.pharmacy),p=pt(v.hn),h=$('idHN').value.trim(),y=$('idY').value.trim();
+    if(h===p.hn&&+y===pd(p.dob).getFullYear()+543){ui.verified[v.vn]=true;log('ยืนยันตัวผู้ป่วยก่อนจ่ายยา',v.hn);commit()}
+    else{$('idErr').textContent='ข้อมูลไม่ตรงกับผู้ป่วยรายนี้ อย่าส่งมอบยา ตรวจสอบว่าเรียกถูกคนหรือไม่';S.inc.unshift({t:Date.now(),type:'Near miss: ยืนยันตัวตนไม่ตรงที่ห้องยา',d:`คิว ${v.q} กรอก HN ${h} ปีเกิด ${y}`,u:user(),hn:v.hn});log('ยืนยันตัวตนไม่ผ่าน (บันทึก near miss)',v.hn);save()}
+  }
+  else if(id==='fRecv'){
+    const code=$('rcD').value,lot=$('rcL').value.trim(),exp=$('rcE').value,qty=parseInt($('rcQ').value);
+    const err=!lot?'กรุณาใส่เลข Lot':!exp?'กรุณาใส่วันหมดอายุ':exp<=today()?'ยาหมดอายุแล้ว รับเข้าไม่ได้':!(qty>0)?'จำนวนต้องมากกว่า 0':'';
+    if(err){$('rcErr').textContent=err;return}
+    const ex=S.lots.find(l=>l.code===code&&l.lot===lot&&l.exp===exp);
+    if(ex)ex.qty+=qty;else S.lots.push({id:++S.lotSeq,code,lot,exp,qty});
+    S.moves.unshift({t:Date.now(),type:'รับเข้า',code,lot,qty});log(`รับยาเข้าคลัง ${D[code].name} lot ${lot} × ${qty}`);commit();
+  }
+  else if(id==='fInc'){
+    const d=$('incD').value.trim();if(!d){$('incD').focus();return}
+    S.inc.unshift({t:Date.now(),type:$('incT').value,d,u:user(),hn:$('incH').value.trim()});log('รายงานอุบัติการณ์: '+$('incT').value,$('incH').value.trim());commit();
+  }
+});
+
+const H=window.claude?.hot;
+H?.snapshot?.(()=>({S,ui}));
+const start=d=>{if(d&&d.S&&d.S.v===1){S=d.S;ui=Object.assign(ui,d.ui||{})}render()};
+H?.ready?H.ready(start):start(H?.data??{});
+}
+</script>
+</body>
+</html>

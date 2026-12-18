@@ -15,12 +15,14 @@ import Stock from './pages/Stock'
 import Audit from './pages/Audit'
 import Board from './pages/Board'
 import LineInbox from './pages/LineInbox'
+import Appointments from './pages/Appointments'
 
 interface Tab { id: string; label: string; roles: Role[]; count?: VisitStatus; el: () => ReactElement }
 
 const TABS: Tab[] = [
   { id: 'queue', label: 'คิววันนี้', roles: ['reception', 'nurse', 'doctor', 'pharmacist', 'cashier'], el: () => <Queue /> },
-  { id: 'patients', label: 'เวชระเบียน / นัด', roles: ['reception', 'nurse', 'doctor'], el: () => <Patients /> },
+  { id: 'patients', label: 'เวชระเบียน', roles: ['reception', 'nurse', 'doctor'], el: () => <Patients /> },
+  { id: 'appts', label: 'นัดหมาย', roles: ['reception', 'nurse', 'doctor'], el: () => <Appointments /> },
   { id: 'triage', label: 'ซักประวัติ', roles: ['nurse', 'doctor'], count: 'triage', el: () => <Triage /> },
   { id: 'exam', label: 'ห้องตรวจ', roles: ['doctor'], count: 'doctor', el: () => <Exam /> },
   { id: 'pharmacy', label: 'ห้องยา', roles: ['pharmacist'], count: 'pharmacy', el: () => <Pharmacy /> },

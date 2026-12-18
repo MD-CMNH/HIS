@@ -109,6 +109,7 @@ export interface QueuePolicy {
   early_min: number
   grace_min: number
   near_n: number
+  line_book_days: number
 }
 
 export interface Appointment {
@@ -118,4 +119,22 @@ export interface Appointment {
   appt_time: string
   via: Channel
   status: 'booked' | 'checked' | 'noshow' | 'cancelled'
+  reason: string | null
+  note: string | null
+  confirmed_at: string | null
+  cancel_reason: string | null
+  rescheduled_to: string | null
+  visit_id: string | null
 }
+
+export interface DaySlots {
+  date: string
+  closed: string | null
+  cap: number
+  slot_min: number
+  slots: { time: string; used: number; cap: number; past: boolean }[]
+}
+
+export interface CalDay { day: string; closed: string | null; booked: number; capacity: number }
+export interface Hours { id: number; dow: number; open_time: string; close_time: string }
+export interface Closure { id: number; day: string; reason: string }

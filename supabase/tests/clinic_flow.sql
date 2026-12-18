@@ -97,7 +97,7 @@ select pg_temp.check((select status from public.visits where id=(select id from 
 -- ---------------- appointments + LINE outbox ----------------
 select pg_temp.as_user(2);
 insert into public.appointments (patient_id, appt_date, appt_time, via) values ('00000000-0000-4000-8000-000000000104', current_date + 1, '09:00', 'L');
-select pg_temp.must_fail($$insert into public.appointments (patient_id, appt_date, appt_time, via) values ('00000000-0000-4000-8000-000000000104', current_date + 1, '10:00', 'L')$$, '%one_booked%');
+select pg_temp.must_fail($$insert into public.appointments (patient_id, appt_date, appt_time, via) values ('00000000-0000-4000-8000-000000000104', current_date + 1, '10:00', 'L')$$, '%มีนัดวันนั้น%');
 select pg_temp.must_fail($$insert into public.appointments (patient_id, appt_date, appt_time, via) values ('00000000-0000-4000-8000-000000000105', current_date + 1, '09:10', 'L')$$, '%ไม่ตรงกับรอบ%');
 insert into public.appointments (patient_id, appt_date, appt_time, via) values
  ('00000000-0000-4000-8000-000000000102', current_date + 1, '09:00', 'T'),

@@ -84,3 +84,17 @@ export function rxLabel(r: Pick<Rx, 'dose' | 'freq' | 'meal'>, unit: string): st
   const per = r.freq === 'PRN' ? 'เมื่อมีอาการ ทุก 4-6 ชั่วโมง' : FREQ_TH[r.freq]
   return `ครั้งละ ${r.dose} ${unit} ${per} ${MEAL_TH[r.meal]}`.trim()
 }
+
+// yyyy-mm-dd arithmetic without time-zone drift
+export function addDays(d: string, n: number): string {
+  const x = new Date(d + 'T00:00:00Z')
+  x.setUTCDate(x.getUTCDate() + n)
+  return x.toISOString().slice(0, 10)
+}
+export const dowOf = (d: string) => new Date(d + 'T00:00:00Z').getUTCDay()
+export const DOW_TH = ['อาทิตย์', 'จันทร์', 'อังคาร', 'พุธ', 'พฤหัสบดี', 'ศุกร์', 'เสาร์']
+export const thDay = (d: string) =>
+  new Date(d + 'T00:00:00').toLocaleDateString('th-TH', { weekday: 'short', day: 'numeric', month: 'short' })
+
+export const APPT_STATUS_TH = { booked: 'รอมา', checked: 'มาแล้ว', noshow: 'ไม่มาตามนัด', cancelled: 'ยกเลิก' } as const
+export const APPT_REASONS = ['ติดตามอาการ', 'ฟังผลตรวจ', 'ติดตามโรคเรื้อรัง', 'ฉีดยา / วัคซีน', 'ทำแผล', 'ตรวจสุขภาพ', 'รับยาต่อเนื่อง']

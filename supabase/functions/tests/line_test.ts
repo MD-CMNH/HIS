@@ -1,6 +1,6 @@
 // deno test supabase/functions/tests/line_test.ts
 import { assert, assertEquals, assertMatch } from 'jsr:@std/assert@1'
-import { lineApi, retryKey, verifySignature, type LineApi, type Rpc, type TextMessage } from '../_shared/line.ts'
+import { lineApi, MENU, retryKey, verifySignature, type LineApi, type Rpc, type TextMessage } from '../_shared/line.ts'
 import { handleEvent, HELP } from '../line-webhook/handler.ts'
 import { drain } from '../line-send/sender.ts'
 
@@ -54,7 +54,7 @@ Deno.test('webhook: 6-digit code links with the LINE display name', async () => 
   await handleEvent(msg(' 123 456 '), db, line)
   assertEquals(calls, [['line_link', { p_user: U, p_code: '123456', p_display: 'คุณแม่' }]])
   assertEquals(replies[0][0].text, 'เชื่อมต่อแล้ว')
-  assertEquals(replies[0][0].quickReply?.items.length, 3)
+  assertEquals(replies[0][0].quickReply?.items.length, 7)
 })
 
 Deno.test('webhook: commands route to the right database function', async () => {
@@ -141,9 +141,37 @@ Deno.test('LINE API client: push sends retry key; 409 counts as delivered; 429 r
   assertEquals((await api.push(U, 'hi', 'k-1')).result, 'ok')
   assertEquals(seen[0].headers.get('x-line-retry-key'), 'k-1')
   assertEquals(seen[0].headers.get('authorization'), 'Bearer tok')
-  assertEquals(await seen[0].json(), { to: U, messages: [{ type: 'text', text: 'hi' }] })
+  assertEquals(await seen[0].json(), { to: U, messages: [{ type: 'text', text: 'hi', quickReply: MENU }] })
   status = 409; assertEquals((await api.push(U, 'hi', 'k-1')).result, 'ok')
   status = 429; assertEquals((await api.push(U, 'hi', 'k-1')).result, 'retry')
   status = 500; assertEquals((await api.push(U, 'hi', 'k-1')).result, 'retry')
   status = 400; assertEquals((await api.push(U, 'hi', 'k-1')).result, 'permanent')
+})
+
+Deno.test('webhook: appointment commands start the line_appt flow', async () => {
+  const { db, calls } = fakeDb({ line_appt: { text: 'เลือกวัน', options: [{ label: 'จ. 28 ธ.ค. 69', data: 'a=book&p=x&d=2026-12-28' }] } })
+  const { line, replies } = fakeLine()
+  await handleEvent(msg('จองนัด'), db, line)
+  await handleEvent(msg('ยกเลิก นัด'), db, line)
+  await handleEvent(msg('ยืนยันนัด'), db, line)
+  assertEquals(calls.map(c => (c[1].p_args as { a: string }).a), ['book', 'cancel', 'confirm'])
+  const item = replies[0][0].quickReply!.items[0].action
+  assertEquals(item, { type: 'postback', label: 'จ. 28 ธ.ค. 69', data: 'a=book&p=x&d=2026-12-28', displayText: 'จ. 28 ธ.ค. 69' })
+})
+
+Deno.test('webhook: postback passes only known keys to the database', async () => {
+  const { db, calls } = fakeDb({ line_appt: { text: 'จองนัด แล้ว' } })
+  const { line, replies } = fakeLine()
+  await handleEvent({ type: 'postback', replyToken: 'r', source: { type: 'user', userId: U },
+    postback: { data: 'a=book&p=00000000-0000-4000-8000-000000000101&d=2026-12-28&t=09:30&evil=1' } }, db, line)
+  assertEquals(calls, [['line_appt', { p_user: U, p_args: { a: 'book', p: '00000000-0000-4000-8000-000000000101', d: '2026-12-28', t: '09:30' } }]])
+  assertEquals(replies[0][0].text, 'จองนัด แล้ว')
+  assertEquals(replies[0][0].quickReply?.items.length, 7) // no choices -> normal menu
+})
+
+Deno.test('push: every pushed message carries the menu', async () => {
+  let body = ''
+  const api = lineApi('t', (_u, init) => { body = String(init?.body); return Promise.resolve(new Response('{}')) })
+  await api.push(U, 'เตือนนัดพรุ่งนี้', 'k')
+  assertEquals(JSON.parse(body).messages[0].quickReply.items.length, 7)
 })

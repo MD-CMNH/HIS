@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase'
 import { useApp } from '../lib/app'
 import { errMsg, FREQ_PER_DAY, FREQ_TH, MEAL_TH, rxLabel } from '../lib/util'
 import { CallButton, Msg, PatientBanner, usePicked, VisitList } from '../components/common'
+import { BookForm } from '../components/Booking'
 import type { Alert, QueueRow, Rx } from '../lib/types'
 
 export default function Exam() {
@@ -113,6 +114,8 @@ function ExamForm({ v, onDone }: { v: QueueRow; onDone: (m: string) => void }) {
       )}
       <RxForm visitId={v.id} onAdded={load} />
 
+      <FollowUp v={v} />
+
       <Msg err={err} />
       <div className="row" style={{ marginTop: 16 }}>
         <button className="pri" onClick={finish} disabled={!dx.length}>
@@ -218,5 +221,25 @@ function RxForm({ visitId, onAdded }: { visitId: string; onAdded: () => void }) 
         + เพิ่มยา
       </button>
     </div>
+  )
+}
+
+const FOLLOW_UP = [
+  { label: '1 สัปดาห์', days: 7 }, { label: '2 สัปดาห์', days: 14 },
+  { label: '1 เดือน', days: 28 }, { label: '3 เดือน', days: 84 },
+]
+
+function FollowUp({ v }: { v: QueueRow }) {
+  const [open, setOpen] = useState(false)
+  const [booked, setBooked] = useState('')
+  return (
+    <>
+      <h3 style={{ marginTop: 16 }}>นัดติดตาม</h3>
+      {booked && <Msg ok={booked} />}
+      {!open
+        ? <button onClick={() => setOpen(true)}>นัดครั้งถัดไป</button>
+        : <BookForm patient={{ id: v.patient_id, full_name: v.full_name, line_name: v.has_line ? 'LINE' : null }}
+            shortcuts={FOLLOW_UP} defaultReason="ติดตามอาการ" onBooked={m => { setBooked(m); setOpen(false) }} />}
+    </>
   )
 }

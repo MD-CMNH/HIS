@@ -6,8 +6,15 @@ export interface Rpc {
 
 export type PushResult = 'ok' | 'retry' | 'permanent'
 
-export interface QuickReply { type: 'action'; action: { type: 'message'; label: string; text: string } }
+export type QuickAction =
+  | { type: 'message'; label: string; text: string }
+  | { type: 'postback'; label: string; data: string; displayText: string }
+export interface QuickReply { type: 'action'; action: QuickAction }
 export interface TextMessage { type: 'text'; text: string; quickReply?: { items: QuickReply[] } }
+
+// Shortcut buttons under every message the OA sends (max 13)
+export const quick = (label: string): QuickReply => ({ type: 'action', action: { type: 'message', label, text: label } })
+export const MENU = { items: ['คิวของฉัน', 'เช็คอิน', 'จองนัด', 'ยืนยันนัด', 'เลื่อนนัด', 'ยกเลิกนัด', 'ช่วยเหลือ'].map(quick) }
 
 export interface LineApi {
   reply(replyToken: string, messages: TextMessage[]): Promise<void>
@@ -28,7 +35,7 @@ export function lineApi(token: string, fetchFn: typeof fetch = fetch): LineApi {
       const r = await fetchFn(`${API}/message/push`, {
         method: 'POST',
         headers: { ...auth, 'X-Line-Retry-Key': retryKey },
-        body: JSON.stringify({ to, messages: [{ type: 'text', text }] }),
+        body: JSON.stringify({ to, messages: [{ type: 'text', text, quickReply: MENU }] }),
       })
       if (r.ok) return { result: 'ok' }
       const detail = `LINE ${r.status}: ${(await r.text()).slice(0, 300)}`

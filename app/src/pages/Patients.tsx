@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { supabase } from '../lib/supabase'
 import { useApp } from '../lib/app'
-import { age, bkkNowMinutes, bkkToday, cidOk, errMsg, RIGHTS_TH, thDate } from '../lib/util'
+import { age, bkkToday, cidOk, errMsg, RIGHTS_TH, thDay } from '../lib/util'
 import { Msg, PatientBanner } from '../components/common'
 import LineLinks from '../components/LineLinks'
+import { BookForm, MoveForm } from '../components/Booking'
 import type { Appointment, Patient, Visit } from '../lib/types'
 
 export default function Patients() {
@@ -56,30 +57,19 @@ export default function Patients() {
 }
 
 function PatientDetail({ p }: { p: Patient }) {
-  const { can, policy } = useApp()
+  const { can } = useApp()
   const [ticket, setTicket] = useState<Visit | null>(null)
   const [appts, setAppts] = useState<Appointment[]>([])
-  const [day, setDay] = useState(bkkToday(1))
-  const [used, setUsed] = useState<Record<string, number>>({})
+  const [moving, setMoving] = useState<string | null>(null)
   const [err, setErr] = useState('')
   const [ok, setOk] = useState('')
 
   const loadAppts = useCallback(async () => {
     const { data } = await supabase.from('appointments').select('*').eq('patient_id', p.id)
-      .gte('appt_date', bkkToday()).order('appt_date')
+      .gte('appt_date', bkkToday()).eq('status', 'booked').order('appt_date').order('appt_time')
     setAppts((data ?? []) as Appointment[])
   }, [p.id])
-
-  const loadUsed = useCallback(async () => {
-    const { data } = await supabase.from('appointments').select('appt_time')
-      .eq('appt_date', day).in('status', ['booked', 'checked'])
-    const m: Record<string, number> = {}
-    for (const a of data ?? []) m[(a.appt_time as string).slice(0, 5)] = (m[(a.appt_time as string).slice(0, 5)] ?? 0) + 1
-    setUsed(m)
-  }, [day])
-
   useEffect(() => { void loadAppts() }, [loadAppts])
-  useEffect(() => { void loadUsed() }, [loadUsed])
 
   const issue = async () => {
     setErr(''); setOk('')
@@ -87,27 +77,15 @@ function PatientDetail({ p }: { p: Patient }) {
     if (error) setErr(errMsg(error)); else { setTicket(data as Visit); void loadAppts() }
   }
 
-  const book = async (time: string) => {
-    setErr(''); setOk('')
-    const { error } = await supabase.from('appointments').insert({ patient_id: p.id, appt_date: day, appt_time: time, via: 'T' })
-    if (error) setErr(errMsg(error))
-    else { setOk(`นัด ${thDate(day)} ${time} น. แล้ว${p.line_name ? ' ส่งยืนยันทาง LINE' : ''}`); void loadAppts(); void loadUsed() }
-  }
-
   const cancelAppt = async (a: Appointment) => {
-    if (!confirm('ยกเลิกนัดนี้?')) return
-    const { error } = await supabase.from('appointments').update({ status: 'cancelled' }).eq('id', a.id)
-    if (error) setErr(errMsg(error)); else { void loadAppts(); void loadUsed() }
+    const why = prompt('ยกเลิกนัดนี้? เหตุผล (ไม่บังคับ):', '')
+    if (why === null) return
+    const { error } = await supabase.from('appointments')
+      .update({ status: 'cancelled', cancel_reason: why.trim() || 'ยกเลิกโดยเจ้าหน้าที่' }).eq('id', a.id)
+    if (error) setErr(errMsg(error)); else { setOk('ยกเลิกนัดแล้ว'); void loadAppts() }
   }
 
-  const slots: string[] = []
-  if (policy) {
-    const [oh, om] = policy.open_time.split(':').map(Number), [ch, cm] = policy.close_time.split(':').map(Number)
-    for (let m = oh * 60 + om; m < ch * 60 + cm; m += policy.slot_min)
-      slots.push(`${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`)
-  }
-  const nowM = bkkNowMinutes()
-  const past = (t: string) => day === bkkToday() && Number(t.slice(0, 2)) * 60 + Number(t.slice(3)) < nowM
+  const front = can('reception', 'nurse', 'doctor')
 
   return (
     <>
@@ -126,30 +104,25 @@ function PatientDetail({ p }: { p: Patient }) {
       <Msg err={err} ok={ok} />
       <LineLinks patientId={p.id} />
 
-      <h3 style={{ marginTop: 20 }}>นัดหมาย</h3>
-      {appts.filter(a => a.status === 'booked').map(a => (
-        <div key={a.id} className="row">
-          <span>{thDate(a.appt_date)} {a.appt_time.slice(0, 5)} น.</span>
-          {can('reception') && <button className="link" onClick={() => cancelAppt(a)}>ยกเลิก</button>}
+      <h3 style={{ marginTop: 20 }}>นัดหมายที่รออยู่</h3>
+      {appts.length === 0 && <p className="mut">ไม่มีนัด</p>}
+      {appts.map(a => (
+        <div key={a.id} style={{ marginBottom: 6 }}>
+          <div className="row">
+            <b>{thDay(a.appt_date)} {a.appt_time.slice(0, 5)} น.</b>
+            <span className="mut">{a.reason ?? ''}{a.via === 'L' ? ' · จองทาง LINE' : ''}{a.confirmed_at ? ' · ยืนยันแล้ว' : ''}</span>
+            {front && <>
+              <button className="link" onClick={() => setMoving(moving === a.id ? null : a.id)}>เลื่อน</button>
+              <button className="link" onClick={() => cancelAppt(a)}>ยกเลิก</button>
+            </>}
+          </div>
+          {moving === a.id && <MoveForm id={a.id} initial={a.appt_date} onDone={m => { setMoving(null); setOk(m); void loadAppts() }} />}
         </div>
       ))}
-      {can('reception') && policy && (
-        <div className="panel" style={{ marginTop: 8 }}>
-          <label>วันที่นัด (จองแทนผู้ป่วยทางโทรศัพท์)
-            <input type="date" value={day} min={bkkToday()} onChange={e => setDay(e.target.value)} />
-          </label>
-          <div className="slots" style={{ marginTop: 8 }}>
-            {slots.map(t => {
-              const n = used[t] ?? 0, full = n >= policy.cap
-              return (
-                <button key={t} disabled={full || past(t)} onClick={() => book(t)}>
-                  {t}<small>{full ? 'เต็ม' : `ว่าง ${policy.cap - n}`}</small>
-                </button>
-              )
-            })}
-          </div>
-        </div>
-      )}
+      {front && <>
+        <h3 style={{ marginTop: 16 }}>นัดใหม่</h3>
+        <BookForm patient={p} initial={bkkToday(1)} onBooked={() => void loadAppts()} />
+      </>}
     </>
   )
 }

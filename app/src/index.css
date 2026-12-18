@@ -102,9 +102,18 @@ a.btn.pri{background:var(--ink);color:var(--bg)}
 .slots button{padding:6px;font-size:15px;line-height:1.2}
 .slots small{display:block;font-size:12px;color:var(--mut)}
 .board .idle{font-size:28px;color:#777;font-weight:400}
-.radio input{height:20px;flex:none}
+.radio input{height:20px;width:20px;min-height:0;flex:none}
 .chat{display:flex;flex-direction:column;gap:8px;max-height:60vh;overflow-y:auto;background:var(--card);border-radius:12px;padding:12px}
 .bub{background:var(--bg);border-radius:14px;padding:8px 12px;max-width:85%;font-size:15px;border:1px solid var(--line);white-space:pre-wrap}
 .bub.me{margin-left:auto;background:var(--mint);color:#111;border-color:#111}
 .bub small{display:block;color:var(--mut);font-size:12px}
 .bub.me small{color:#333}
+.week{display:grid;grid-template-columns:repeat(7,minmax(84px,1fr));gap:6px;overflow-x:auto;margin:10px 0}
+.week button{padding:6px;font-size:14px;line-height:1.2}
+.week button small{display:block;font-size:12px;color:var(--mut)}
+.week button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.week button[aria-pressed=true] small{color:var(--bg)}
+.week button.off{background:var(--card);border-style:dashed}
+.week button.full small{color:var(--amb);font-weight:600}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+tr.dim td{opacity:.5}

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Megaphone } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useApp } from '../lib/app'
 import { age, errMsg, minsSince, RIGHTS_TH, STATION_TH } from '../lib/util'
@@ -104,7 +105,7 @@ export function CallButton({ v }: { v: QueueRow }) {
   return (
     <>
       <button type="button" className="mint" onClick={call}>
-        📣 เรียกคิว {v.queue_no} ที่{STATION_TH[v.status] ?? ''}{v.called_at ? ' อีกครั้ง' : ''}
+        <Megaphone size={18} aria-hidden="true" /> เรียกคิว {v.queue_no} ที่{STATION_TH[v.status] ?? ''}{v.called_at ? ' อีกครั้ง' : ''}
       </button>
       {v.has_line && <span className="mut"> ส่ง LINE ให้ผู้ป่วยด้วย</span>}
       <Msg err={err} />

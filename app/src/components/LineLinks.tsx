@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { CircleCheck } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useApp } from '../lib/app'
 import { errMsg, thDate } from '../lib/util'
@@ -50,7 +51,7 @@ export default function LineLinks({ patientId }: { patientId: string }) {
       {links.length === 0 && <p className="mut">ยังไม่ได้เชื่อม LINE ผู้ป่วยจะไม่ได้รับแจ้งนัดและคิว</p>}
       {links.map(l => (
         <div key={l.id} className="row" style={{ justifyContent: 'space-between' }}>
-          <span>✅ {l.display_name ?? 'LINE'} {l.is_proxy ? '(ญาติ/ผู้ดูแล)' : '(ผู้ป่วยเอง)'} <span className="mut">· {thDate(l.created_at)}</span></span>
+          <span className="row" style={{ gap: 6, display: 'inline-flex' }}><CircleCheck size={18} color="var(--ok)" aria-hidden="true" /> {l.display_name ?? 'LINE'} {l.is_proxy ? '(ญาติ/ผู้ดูแล)' : '(ผู้ป่วยเอง)'} <span className="mut">· {thDate(l.created_at)}</span></span>
           {editor && <button className="link" onClick={() => unlink(l)}>ยกเลิกการเชื่อม</button>}
         </div>
       ))}

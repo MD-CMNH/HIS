@@ -1,4 +1,8 @@
 import { useEffect, useState, type ReactElement } from 'react'
+import {
+  Banknote, Calendar, ClipboardList, FileText, HeartPulse, LogOut, MessageCircle, Monitor,
+  Package, Pill, ShieldCheck, Stethoscope, Users, type LucideIcon,
+} from 'lucide-react'
 import type { Session } from '@supabase/supabase-js'
 import { configured, supabase } from './lib/supabase'
 import { AppProvider, useApp } from './lib/app'
@@ -18,21 +22,21 @@ import LineInbox from './pages/LineInbox'
 import Appointments from './pages/Appointments'
 import Finance from './pages/Finance'
 
-interface Tab { id: string; label: string; roles: Role[]; count?: VisitStatus; el: () => ReactElement }
+interface Tab { id: string; label: string; icon: LucideIcon; roles: Role[]; count?: VisitStatus; el: () => ReactElement }
 
 const TABS: Tab[] = [
-  { id: 'queue', label: 'คิววันนี้', roles: ['reception', 'nurse', 'doctor', 'pharmacist', 'cashier'], el: () => <Queue /> },
-  { id: 'patients', label: 'เวชระเบียน', roles: ['reception', 'nurse', 'doctor'], el: () => <Patients /> },
-  { id: 'appts', label: 'นัดหมาย', roles: ['reception', 'nurse', 'doctor'], el: () => <Appointments /> },
-  { id: 'triage', label: 'ซักประวัติ', roles: ['nurse', 'doctor'], count: 'triage', el: () => <Triage /> },
-  { id: 'exam', label: 'ห้องตรวจ', roles: ['doctor'], count: 'doctor', el: () => <Exam /> },
-  { id: 'pharmacy', label: 'ห้องยา', roles: ['pharmacist'], count: 'pharmacy', el: () => <Pharmacy /> },
-  { id: 'billing', label: 'การเงิน', roles: ['cashier'], count: 'payment', el: () => <Billing /> },
-  { id: 'finance', label: 'บัญชีการเงิน', roles: ['cashier'], el: () => <Finance /> },
-  { id: 'stock', label: 'คลังยา', roles: ['pharmacist', 'doctor', 'nurse'], el: () => <Stock /> },
-  { id: 'line', label: 'LINE', roles: ['reception', 'nurse', 'doctor'], el: () => <LineInbox /> },
-  { id: 'audit', label: 'Audit', roles: [], el: () => <Audit /> },
-  { id: 'board', label: 'จอเรียกคิว', roles: ['reception', 'nurse', 'doctor', 'pharmacist', 'cashier'], el: () => <Board /> },
+  { id: 'queue', label: 'คิววันนี้', icon: ClipboardList, roles: ['reception', 'nurse', 'doctor', 'pharmacist', 'cashier'], el: () => <Queue /> },
+  { id: 'patients', label: 'เวชระเบียน', icon: Users, roles: ['reception', 'nurse', 'doctor'], el: () => <Patients /> },
+  { id: 'appts', label: 'นัดหมาย', icon: Calendar, roles: ['reception', 'nurse', 'doctor'], el: () => <Appointments /> },
+  { id: 'triage', label: 'ซักประวัติ', icon: HeartPulse, roles: ['nurse', 'doctor'], count: 'triage', el: () => <Triage /> },
+  { id: 'exam', label: 'ห้องตรวจ', icon: Stethoscope, roles: ['doctor'], count: 'doctor', el: () => <Exam /> },
+  { id: 'pharmacy', label: 'ห้องยา', icon: Pill, roles: ['pharmacist'], count: 'pharmacy', el: () => <Pharmacy /> },
+  { id: 'billing', label: 'การเงิน', icon: Banknote, roles: ['cashier'], count: 'payment', el: () => <Billing /> },
+  { id: 'finance', label: 'บัญชีการเงิน', icon: FileText, roles: ['cashier'], el: () => <Finance /> },
+  { id: 'stock', label: 'คลังยา', icon: Package, roles: ['pharmacist', 'doctor', 'nurse'], el: () => <Stock /> },
+  { id: 'line', label: 'LINE', icon: MessageCircle, roles: ['reception', 'nurse', 'doctor'], el: () => <LineInbox /> },
+  { id: 'audit', label: 'Audit', icon: ShieldCheck, roles: [], el: () => <Audit /> },
+  { id: 'board', label: 'จอเรียกคิว', icon: Monitor, roles: ['reception', 'nurse', 'doctor', 'pharmacist', 'cashier'], el: () => <Board /> },
 ]
 
 const IDLE_MS = 15 * 60 * 1000 // shared counter PCs: sign out after 15 min idle
@@ -69,29 +73,38 @@ function Shell() {
   }
 
   return (
-    <>
-      <header>
-        <div>
-          <h1>{staff.clinics?.name ?? 'คลินิก'}</h1>
-          <p>{staff.display_name} · {ROLE_TH[staff.role]}</p>
+    <div className="app">
+      <aside className="side">
+        <div className="brand">
+          <span className="logo" aria-hidden="true"><Stethoscope size={20} /></span>
+          <div>
+            <b>{staff.clinics?.name ?? 'คลินิก'}</b>
+            <small>{staff.display_name} · {ROLE_TH[staff.role]}</small>
+          </div>
         </div>
-        <button onClick={() => void supabase.auth.signOut()}>ออกจากระบบ</button>
-      </header>
-      <nav aria-label="เมนูหลัก">
-        {tabs.map(t => {
-          const n = t.count ? queue.filter(q => q.status === t.count).length : 0
-          return (
-            <button key={t.id} aria-current={t.id === cur.id} onClick={() => go(t.id)}>
-              {t.label}{n > 0 && <span className="n">{n}</span>}
-            </button>
-          )
-        })}
-      </nav>
-      <main>
+        <nav aria-label="เมนูหลัก">
+          {tabs.map(t => {
+            const n = t.count ? queue.filter(q => q.status === t.count).length : 0
+            const Icon = t.icon
+            return (
+              <button key={t.id} aria-current={t.id === cur.id} onClick={() => go(t.id)}>
+                <Icon size={18} aria-hidden="true" />
+                <span>{t.label}</span>
+                {n > 0 && <span className="n" aria-label={`${n} ราย`}>{n}</span>}
+              </button>
+            )
+          })}
+        </nav>
+        <button className="out" onClick={() => void supabase.auth.signOut()}>
+          <LogOut size={18} aria-hidden="true" /><span>ออกจากระบบ</span>
+        </button>
+      </aside>
+      <main className="shell">
+        <h1 className="pagetitle">{cur.label}</h1>
         {queueErr && <div className="alert hard">โหลดคิวไม่ได้: {queueErr}</div>}
         {cur.el()}
       </main>
-    </>
+    </div>
   )
 }
 

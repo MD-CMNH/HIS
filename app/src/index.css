@@ -239,3 +239,44 @@ button.big{width:100%;min-height:56px;font-size:18px;justify-content:center;disp
 .prio-dot.stat{background:#dc2626}.prio-dot.urgent{background:#d97706}.prio-dot.normal{background:#0e7490}.prio-dot.scheduled{background:#7c3aed}
 .prio-dot.restricted{background:#fecaca;border:2px solid #dc2626}
 .pm .duty button{white-space:nowrap;flex:none;display:inline-flex;align-items:center;gap:6px}
+
+/* ---- screen devices: picker, kiosk, ticket ---- */
+.stack{display:flex;flex-direction:column;gap:16px}
+.stack h2{display:flex;align-items:center;gap:8px}
+.stack ol{padding-left:22px;display:flex;flex-direction:column;gap:6px}
+.screens{max-width:900px;margin:0 auto;padding:32px 20px;display:flex;flex-direction:column;gap:16px}
+.screens-pick{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+.screens-pick button{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:24px;min-height:200px;text-align:left;font-weight:400}
+.screens-pick button b{font-size:22px}
+.screens-pick button svg{color:var(--pri)}
+.screens>button{align-self:flex-start;display:flex;align-items:center;gap:8px}
+.boardtitle{color:#fff;font-size:22px}
+.k-corner{position:fixed;left:0;top:0;width:72px;height:72px;z-index:50}
+.kiosk{min-height:100vh;display:flex;flex-direction:column;background:radial-gradient(1200px 700px at 20% -10%,var(--mint),transparent),var(--bg);user-select:none;-webkit-user-select:none;touch-action:manipulation}
+.k-head{display:flex;justify-content:space-between;align-items:center;padding:20px 32px;font-size:22px;border-bottom:1px solid var(--line);background:var(--surface)}
+.k-head span{color:var(--mut)}
+.k-main{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;font-size:24px}
+.k-main h1{font-size:64px;margin:0}
+.k-main h2{font-size:38px;margin:0}
+.k-ico{color:var(--pri)}
+.k-start{min-height:84px;min-width:380px;font-size:32px;border-radius:18px;justify-content:center;margin-top:12px}
+.k-note{color:var(--mut);font-size:22px;display:flex;align-items:center;gap:8px}
+.k-field{font:700 56px/1.2 Figtree,sans-serif;letter-spacing:.04em;min-width:640px;padding:16px 24px;border:3px solid var(--pri);border-radius:18px;background:var(--surface);font-variant-numeric:tabular-nums}
+.k-field.bad{border-color:var(--red);color:var(--red)}
+.k-ph{color:var(--line)}
+.k-hint{color:var(--mut);font-size:22px;margin:0}
+.k-pad{display:grid;grid-template-columns:repeat(3,150px);gap:14px}
+.k-pad button{min-height:104px;font:700 44px/1 Figtree,sans-serif;justify-content:center;border-radius:18px}
+.k-pad .k-ok{font-size:28px}
+.k-back{min-height:64px;min-width:220px;font-size:24px;justify-content:center}
+.k-lead{font-size:32px;font-weight:600;margin:0}
+.k-qno{font:800 clamp(120px,18vw,220px)/1 Figtree,sans-serif;color:var(--pri-ink);font-variant-numeric:tabular-nums}
+.k-where{font-size:34px;margin:0}
+.k-err{max-width:900px;line-height:1.5}
+.kticket{display:none;font-family:'Noto Sans Thai',sans-serif;color:#000;text-align:center}
+.kticket .t-clinic{font-size:16px;font-weight:700}
+.kticket .t-label{font-size:14px;margin-top:4px}
+.kticket .t-no{font:800 64px/1.1 Figtree,sans-serif}
+.kticket .t-where{font-size:20px;font-weight:700}
+.kticket .t-at,.kticket .t-foot{font-size:12px;margin-top:4px}
+@media (max-height:820px){.k-pad button{min-height:80px}.k-field{font-size:44px}.k-main{gap:10px}}

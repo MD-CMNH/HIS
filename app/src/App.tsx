@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactElement } from 'react'
 import {
   Accessibility, Banknote, Calendar, ClipboardList, FileText, HeartPulse, LogOut, MessageCircle, Monitor,
-  Package, Pill, ShieldCheck, Stethoscope, Users, type LucideIcon,
+  IdCard, Package, Pill, ShieldCheck, Stethoscope, Users, type LucideIcon,
 } from 'lucide-react'
 import type { Session } from '@supabase/supabase-js'
 import { configured, supabase } from './lib/supabase'
@@ -22,6 +22,9 @@ import LineInbox from './pages/LineInbox'
 import Appointments from './pages/Appointments'
 import Finance from './pages/Finance'
 import Porter from './pages/Porter'
+import Kiosk from './pages/Kiosk'
+import KioskSetup from './pages/KioskSetup'
+import Screens from './pages/Screens'
 
 interface Tab { id: string; label: string; icon: LucideIcon; roles: Role[]; count?: VisitStatus; el: () => ReactElement }
 
@@ -38,6 +41,7 @@ const TABS: Tab[] = [
   { id: 'porter', label: 'เวรเปล', icon: Accessibility, roles: ['reception', 'nurse', 'doctor', 'porter'], el: () => <Porter /> },
   { id: 'line', label: 'LINE', icon: MessageCircle, roles: ['reception', 'nurse', 'doctor'], el: () => <LineInbox /> },
   { id: 'audit', label: 'Audit', icon: ShieldCheck, roles: [], el: () => <Audit /> },
+  { id: 'kiosk', label: 'ตู้ Kiosk', icon: IdCard, roles: ['reception'], el: () => <KioskSetup /> },
   { id: 'board', label: 'จอเรียกคิว', icon: Monitor, roles: ['reception', 'nurse', 'doctor', 'pharmacist', 'cashier'], el: () => <Board /> },
 ]
 
@@ -65,13 +69,16 @@ function Shell() {
     const evs = ['pointerdown', 'keydown'] as const
     evs.forEach(e => addEventListener(e, bump))
     const t = setInterval(() => {
-      if (Date.now() - last > IDLE_MS && location.hash !== '#/board') void supabase.auth.signOut()
+      if (Date.now() - last > IDLE_MS && location.hash !== '#/board' && location.hash !== '#/kiosk-run') void supabase.auth.signOut()
     }, 30000)
     return () => { evs.forEach(e => removeEventListener(e, bump)); clearInterval(t) }
   }, [])
 
   if (cur.id === 'board' && hash === 'board') {
     return <Board full onExit={() => go(tabs[0].id)} />
+  }
+  if (hash === 'kiosk-run' && can('reception')) {
+    return <Kiosk clinic={staff.clinics?.name} onHold={() => go('kiosk')} />
   }
 
   return (
@@ -145,5 +152,5 @@ export default function App() {
       </main>
     )
   }
-  return <AppProvider key={staff.user_id} staff={staff}><Shell /></AppProvider>
+  return <AppProvider key={staff.user_id} staff={staff}>{staff.role === 'display' ? <Screens /> : <Shell />}</AppProvider>
 }

@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { useApp } from '../lib/app'
 import { STATION_TH } from '../lib/util'
+import type { BoardRow } from '../lib/screen'
 
 const STATIONS = ['triage', 'doctor', 'pharmacy', 'payment'] as const
 
 // Waiting-room display. Shows queue numbers only (no names) for privacy,
 // and can announce each call in Thai through the browser's speech engine.
-export default function Board({ full, onExit }: { full?: boolean; onExit?: () => void }) {
-  const { queue } = useApp()
+export default function Board({ full, onExit, rows, title }: { full?: boolean; onExit?: () => void; rows?: BoardRow[]; title?: string }) {
+  const ctx = useApp()
+  const queue: BoardRow[] = rows ?? ctx.queue
   const [voice, setVoice] = useState(false)
   const said = useRef(new Map<string, string>())
 
@@ -29,9 +31,9 @@ export default function Board({ full, onExit }: { full?: boolean; onExit?: () =>
   const body = (
     <div className="board">
       {STATIONS.map(s => {
-        const rows = queue.filter(q => q.status === s)
-        const now = rows.filter(q => q.called_at).sort((a, b) => b.called_at!.localeCompare(a.called_at!))[0]
-        const next = rows.filter(q => q.id !== now?.id).sort((a, b) => a.ahead - b.ahead).slice(0, 4)
+        const st = queue.filter(q => q.status === s)
+        const now = st.filter(q => q.called_at).sort((a, b) => b.called_at!.localeCompare(a.called_at!))[0]
+        const next = st.filter(q => q.id !== now?.id).sort((a, b) => a.ahead - b.ahead).slice(0, 4)
         return (
           <div key={s}>
             <h3>{STATION_TH[s]}</h3>
@@ -59,7 +61,8 @@ export default function Board({ full, onExit }: { full?: boolean; onExit?: () =>
     <div className="boardfull">
       <div className="row" style={{ justifyContent: 'space-between', marginBottom: 12 }}>
         <label className="radio" style={{ color: '#fff' }}><input type="checkbox" checked={voice} onChange={e => setVoice(e.target.checked)} />ประกาศเสียง</label>
-        <button onClick={onExit}>ออกจากจอเรียกคิว</button>
+        {title && <b className="boardtitle">{title}</b>}
+        {onExit && <button onClick={onExit}>ออกจากจอเรียกคิว</button>}
       </div>
       {body}
     </div>

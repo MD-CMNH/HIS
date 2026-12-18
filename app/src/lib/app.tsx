@@ -54,7 +54,7 @@ export function AppProvider({ staff, children }: { staff: Staff; children: React
   }, [])
 
   useEffect(() => {
-    if (staff.role === 'porter') return // porters see no clinical data (blocked by RLS anyway)
+    if (staff.role === 'porter' || staff.role === 'display') return // no clinical data for these roles (RLS blocks it anyway)
     void reloadRefs()
     void reloadQueue()
     // Realtime pushes every visit change (RLS limits it to this clinic);

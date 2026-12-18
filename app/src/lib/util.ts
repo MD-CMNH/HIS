@@ -2,7 +2,7 @@ import type { Category, ClaimState, PayerKind, PayMethod, Role, VisitStatus, Rx,
 
 export const ROLE_TH: Record<Role, string> = {
   admin: 'ผู้ดูแลระบบ', reception: 'เวชระเบียน', nurse: 'พยาบาล',
-  doctor: 'แพทย์', pharmacist: 'เภสัชกร', cashier: 'การเงิน', porter: 'เวรเปล',
+  doctor: 'แพทย์', pharmacist: 'เภสัชกร', cashier: 'การเงิน', porter: 'เวรเปล', display: 'จอแสดงผล',
 }
 
 export const STATUS_TH: Record<VisitStatus, string> = {

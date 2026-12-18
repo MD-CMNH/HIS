@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>คลินิก HIS ต้นแบบ</title>
-<meta name="claude:search" content="ต้นแบบระบบสารสนเทศคลินิก (HIS) ที่กดใช้งานได้ ครอบคลุมลงทะเบียนผู้ป่วย คิว ซักประวัติ ห้องตรวจพร้อมสั่งยาและเตือนแพ้ยา ห้องยาตัดสต๊อกแบบ FEFO การเงิน คลังยา และ audit log. Clinic EMR prototype with role switching, tiered drug alerts and sample patient data, in a black, white and mint interface.">
+<meta name="claude:search" content="ต้นแบบระบบสารสนเทศคลินิก (HIS) ที่กดใช้งานได้ ครอบคลุมลงทะเบียนผู้ป่วย คิว ซักประวัติ ห้องตรวจพร้อมสั่งยาและเตือนแพ้ยา ห้องยาตัดสต๊อกแบบ FEFO การเงิน คลังยา และ audit log พร้อมตู้ kiosk รับบัตรคิว การจองและเช็คอินผ่าน LINE และจอเรียกคิว. Clinic EMR prototype with role switching, tiered drug alerts and sample patient data, in a black, white and mint interface.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Noto+Sans+Thai:wght@400;600;700&family=Space+Grotesk:wght@700&display=swap" rel="stylesheet">
 <style>
@@ -81,6 +81,32 @@ fieldset{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margi
 legend{font-size:14px;color:var(--mut);padding:0 6px}
 .radio{display:flex;gap:8px;align-items:center;color:var(--ink);font-size:16px;min-height:44px}
 .radio input{width:20px;min-height:20px}
+.phone{max-width:380px;border:10px solid #111;border-radius:32px;overflow:hidden;background:var(--card);margin:12px 0}
+.phone header{display:block;padding:12px 16px;background:#111;color:#fff;font-weight:600}
+.pbody{height:440px;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px}
+.bub{background:var(--bg);border-radius:14px;padding:8px 12px;max-width:88%;font-size:15px;border:1px solid var(--line)}
+.bub.me{margin-left:auto;background:var(--mint);color:#111;border-color:#111}
+.bub small{display:block;color:var(--mut);font-size:12px}
+.bub.me small{color:#333}
+.rich{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--line)}
+.rich button{border-radius:0;border:0;border-inline-end:1px solid var(--line);border-top:1px solid var(--line);min-height:56px;font-weight:600}
+.slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:6px}
+.slots button{padding:6px;font-size:15px;line-height:1.2}
+.slots small{display:block;font-size:12px;color:var(--mut)}
+.kiosk{background:#111;color:#fff;border-radius:18px;padding:clamp(18px,4vw,40px);max-width:820px;margin:0 auto;min-height:520px;display:flex;flex-direction:column;gap:18px}
+.kiosk h2{font-size:clamp(28px,5vw,44px)}
+.kiosk p{font-size:20px;margin:0}
+.kiosk label{color:#ccc;font-size:16px}
+.kiosk input,.kiosk select{background:#fff;color:#111;font-size:22px;min-height:64px}
+.kiosk button{background:#fff;color:#111;font-size:22px;min-height:68px;border-color:#fff}
+.kiosk button.mint{background:var(--mint);border-color:var(--mint)}
+.kiosk .big{font:700 clamp(72px,14vw,140px)/1 'Space Grotesk',sans-serif;color:var(--mint)}
+.kiosk .g{grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))}
+.board{background:#111;color:#fff;border-radius:18px;padding:20px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:14px}
+.board>div{border:1px solid #333;border-radius:12px;padding:16px}
+.board h3{color:#ccc;font-size:20px}
+.board .now{font:700 clamp(56px,8vw,84px)/1 'Space Grotesk',sans-serif;color:var(--mint)}
+.board .nx{font-size:20px;color:#ddd;margin-top:10px}
 pre,.scroll{overflow-x:auto}
 @media(max-width:760px){.two{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
@@ -149,15 +175,22 @@ const CH={A:'Walk-in',K:'Kiosk',L:'จองผ่าน LINE',T:'โทรจ�
 const ST={triage:'รอซักประวัติ',doctor:'รอพบแพทย์',pharmacy:'รอรับยา',payment:'รอชำระเงิน',done:'เสร็จสิ้น'};
 const STAB={triage:'triage',doctor:'exam',pharmacy:'pharmacy',payment:'billing'};
 const FEE=150;
-const TABS={overview:'ภาพรวม',reg:'ทะเบียน',queue:'คิว',triage:'ซักประวัติ',exam:'ห้องตรวจ',pharmacy:'ห้องยา',billing:'การเงิน',stock:'คลังยา',audit:'Audit log'};
+const TABS={overview:'ภาพรวม',reg:'ทะเบียน',kiosk:'Kiosk',line:'LINE นัด/คิว',queue:'คิว',board:'จอเรียกคิว',triage:'ซักประวัติ',exam:'ห้องตรวจ',pharmacy:'ห้องยา',billing:'การเงิน',stock:'คลังยา',audit:'Audit log'};
 const ROLES={
  admin:{n:'ผู้ดูแลระบบ',u:'ผู้ดูแลระบบ',tabs:Object.keys(TABS)},
- reception:{n:'เวชระเบียน',u:'จนท.เวชระเบียน',tabs:['reg','queue']},
- nurse:{n:'พยาบาลคัดกรอง',u:'พยาบาล ก.',tabs:['queue','triage']},
- doctor:{n:'แพทย์',u:'นพ.ทดสอบ',tabs:['queue','exam']},
- pharm:{n:'เภสัชกร',u:'ภก.ทดสอบ',tabs:['queue','pharmacy','stock']},
- cashier:{n:'การเงิน',u:'จนท.การเงิน',tabs:['queue','billing']}
+ reception:{n:'เวชระเบียน',u:'จนท.เวชระเบียน',tabs:['reg','kiosk','line','queue','board']},
+ nurse:{n:'พยาบาลคัดกรอง',u:'พยาบาล ก.',tabs:['queue','triage','board']},
+ doctor:{n:'แพทย์',u:'นพ.ทดสอบ',tabs:['queue','exam','board']},
+ pharm:{n:'เภสัชกร',u:'ภก.ทดสอบ',tabs:['queue','pharmacy','stock','board']},
+ cashier:{n:'การเงิน',u:'จนท.การเงิน',tabs:['queue','billing','board']}
 };
+const STN={triage:'จุดซักประวัติ',doctor:'ห้องตรวจ 1',pharmacy:'ห้องยา',payment:'จุดการเงิน'};
+const VIA={L:'LINE',T:'โทรศัพท์'};
+const APST={booked:'จองแล้ว',checked:'เช็คอินแล้ว',noshow:'ไม่มาตามนัด (คืนคิว)',cancelled:'ยกเลิก'};
+const POL0={slotMin:30,cap:3,open:'08:00',close:'20:00',early:60,grace:15,nearN:3};
+const PFX=['ด.ช.','ด.ญ.','น.ส.','นาย','นาง'];
+const mask=n=>{const[f,l]=n.split(' ');const p=PFX.find(x=>f.startsWith(x))||'';return p+f.slice(p.length,p.length+2)+'*** '+(l?l[0]+'***':'')};
+const LINE0={'000102':{name:'ลูกสาว (คุณมาลี)',proxy:true},'000103':{name:'ณัฐธิดา',proxy:false},'000104':{name:'คุณแม่ของภูมิ',proxy:true},'000105':{name:'เอกชัย',proxy:false}};
 const agentName=a=>a.startsWith('g:')?GROUPS[a.slice(2)]:(D[a.slice(2)]?.name||a);
 const hit=(tag,d)=>tag==='g:'+d.group||tag==='d:'+d.code;
 
@@ -178,7 +211,7 @@ function seed(){
   lots.find(l=>l.code==='ROXI150'&&l.exp>today()&&l.qty===300).qty=12; // สต๊อกต่ำ
   const d=today().replace(/-/g,'');
   const V=[
-   {vn:'V'+d+'001',hn:'000105',q:'A001',ch:'A',status:'pharmacy',log:[{s:'triage',t:m(70)},{s:'doctor',t:m(60)},{s:'pharmacy',t:m(12)}],
+   {vn:'V'+d+'001',hn:'000105',q:'A001',ch:'A',status:'pharmacy',log:[{s:'triage',t:m(35)},{s:'doctor',t:m(22)},{s:'pharmacy',t:m(12)}],
     tri:{w:72,sys:124,dia:80,p:78,temp:37.8,rr:18,o2:98,cc:'ไข้ เจ็บคอ น้ำมูก 2 วัน',esi:4},
     soap:{s:'ไข้ต่ำ ๆ เจ็บคอ น้ำมูกใส 2 วัน',o:'คอแดงเล็กน้อย ไม่มีหนอง',a:'Common cold',p:'ยาตามอาการ ดื่มน้ำมาก ๆ'},
     dx:['J00'],rx:[{code:'PARA500',dose:1,freq:'PRN',days:3,meal:'any',qty:9,notes:[]},{code:'CPM4',dose:1,freq:'TID',days:3,meal:'pc',qty:9,notes:[]}]},
@@ -187,21 +220,67 @@ function seed(){
    {vn:'V'+d+'003',hn:'000101',q:'A002',ch:'A',status:'triage',log:[{s:'triage',t:m(9)}],tri:null,soap:{s:'',o:'',a:'',p:''},dx:[],rx:[]},
    {vn:'V'+d+'004',hn:'000103',q:'K001',ch:'K',status:'triage',log:[{s:'triage',t:m(4)}],tri:null,soap:{s:'',o:'',a:'',p:''},dx:[],rx:[]}
   ];
-  return {v:1,P,lots,lotSeq:k,V,seq:{[today()]:{n:4,A:2,L:1,K:1,T:0}},audit:[{t:m(70),u:'ระบบ',a:'โหลดข้อมูลตัวอย่าง',hn:''}],alerts:[],inc:[],moves:[],bills:[],billSeq:0};
+  const st={v:1,P,lots,lotSeq:k,V,seq:{[today()]:{n:4,A:2,L:1,K:1,T:0}},audit:[{t:m(70),u:'ระบบ',a:'โหลดข้อมูลตัวอย่าง',hn:''}],alerts:[],inc:[],moves:[],bills:[],billSeq:0};
+  migrate(st);
+  const hm=x=>{const d=new Date(x);return pad(d.getHours())+':'+pad(d.getMinutes())};
+  const slot=x=>{const d=new Date(x);d.setMinutes(Math.floor(d.getMinutes()/30)*30,0,0);return d.getTime()};
+  st.appts=[
+   {id:1,hn:'000102',date:today(),time:hm(slot(m(50))),via:'L',status:'checked',vn:V[1].vn,rem:1},
+   {id:2,hn:'000104',date:today(),time:hm(slot(t+40*60000)),via:'L',status:'booked'},
+   {id:3,hn:'000101',date:today(),time:hm(slot(m(120))),via:'T',status:'booked',rem:1}
+  ];
+  st.apSeq=3;
+  st.notes=[
+   {t:m(1440),hn:'000102',text:`จองคิวสำเร็จ วันนี้ เวลา ${st.appts[0].time} น.`},
+   {t:m(45),hn:'000102',text:'เช็คอินแล้ว ได้คิว L001 มีผู้ป่วยก่อนหน้า 1 คน'},
+   {t:m(25),hn:'000102',text:'ซักประวัติเรียบร้อย ตอนนี้รอพบแพทย์ ที่ห้องตรวจ 1'},
+   {t:m(600),hn:'000104',text:`จองคิวสำเร็จ วันนี้ เวลา ${st.appts[1].time} น. เช็คอินได้ตั้งแต่ 60 นาทีก่อนเวลานัด`},
+   {t:m(4),hn:'000103',text:'ได้รับคิว K001 จาก kiosk แล้ว มีผู้ป่วยก่อนหน้า 2 คน'}
+  ];
+  return st;
+}
+function migrate(s){
+  s.appts??=[];s.apSeq??=0;s.notes??=[];s.help??=[];s.pol??={...POL0};
+  for(const p of s.P)if(p.line===undefined)p.line=LINE0[p.hn]||null;
 }
 
 const KEY='clinic-his-proto-v1';
 let S;try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 if(!S||S.v!==1)S=seed();
-let ui={tab:'overview',role:'admin',sel:{},q:'',ch:'A',msg:null,pending:null,verified:{},receipt:null,dxq:'',auditQ:''};
+migrate(S);
+let ui={tab:'overview',role:'admin',sel:{},q:'',ch:'A',msg:null,pending:null,verified:{},receipt:null,dxq:'',auditQ:'',kiosk:{step:'start'},line:{hn:'000104',view:'chat',date:'t'},lnMsg:''};
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 const user=()=>ROLES[ui.role].u;
-const log=(a,hn='')=>{S.audit.unshift({t:Date.now(),u:user(),a,hn});if(S.audit.length>500)S.audit.length=500};
+const log=(a,hn='',u=user())=>{S.audit.unshift({t:Date.now(),u,a,hn});if(S.audit.length>500)S.audit.length=500};
+const notify=(hn,text,me)=>{const p=S.P.find(p=>p.hn===hn);if(p?.line)S.notes.push({t:Date.now(),hn,text,me:!!me})};
+const slotT=a=>{const d=pd(a.date);const[h,mi]=a.time.split(':').map(Number);d.setHours(h,mi,0,0);return d.getTime()};
+const dateOf=k=>k==='t'?today():dayOff(1);
+function slotsFor(date){
+  const P=S.pol,[oh,om]=P.open.split(':').map(Number),[ch,cm]=P.close.split(':').map(Number),out=[];
+  for(let x=oh*60+om;x<ch*60+cm;x+=+P.slotMin){const time=pad(Math.floor(x/60))+':'+pad(x%60);const a={date,time};
+    out.push({time,used:S.appts.filter(b=>b.date===date&&b.time===time&&(b.status==='booked'||b.status==='checked')).length,past:slotT(a)<Date.now()})}
+  return out;
+}
+const myAppt=(hn,date=today())=>S.appts.find(a=>a.hn===hn&&a.date===date&&a.status==='booked');
+const MSG={doctor:'ซักประวัติเรียบร้อย ตอนนี้รอพบแพทย์ ที่ห้องตรวจ 1',pharmacy:'แพทย์ตรวจเสร็จแล้ว กรุณารอรับยาที่ห้องยา ระบบจะแจ้งเมื่อถึงคิว',payment:'เชิญชำระเงินที่จุดการเงิน'};
+function tick(){
+  const now=Date.now();
+  for(const a of S.appts){
+    if(a.status!=='booked')continue;
+    if(a.date<today()){a.status='noshow';continue}
+    if(a.date!==today())continue;
+    const st=slotT(a);
+    if(!a.rem&&st>now&&st-now<=30*60000){a.rem=1;notify(a.hn,`เตือนนัด: อีก ${Math.round((st-now)/60000)} นาทีถึงเวลานัด ${a.time} น. เมื่อมาถึงคลินิกกด "เช็คอิน" หรือเสียบบัตรที่ kiosk`)}
+    if(now>st+S.pol.grace*60000){a.status='noshow';notify(a.hn,`เลยเวลานัด ${a.time} น. เกิน ${S.pol.grace} นาที ระบบยกเลิกนัดและคืนคิวให้ผู้อื่นแล้ว ถ้ายังต้องการตรวจ จองใหม่หรือรับบัตรคิวที่ kiosk ได้`);log(`ยกเลิกนัด ${a.time} อัตโนมัติ (ไม่มาตามนัด)`,a.hn,'ระบบ')}
+  }
+  for(const s of ['triage','doctor','pharmacy'])byPrio(todayV().filter(v=>v.status===s)).forEach((v,i)=>{
+    v.near??={};if(i>0&&i<=S.pol.nearN&&!v.near[s]){v.near[s]=1;notify(v.hn,`ใกล้ถึงคิว ${v.q} แล้ว: เหลืออีก ${i} คิว (${STN[s]}) กรุณากลับมารอหน้าห้อง`)}});
+}
 const pt=hn=>S.P.find(p=>p.hn===hn);
 const vt=vn=>S.V.find(v=>v.vn===vn);
 const todayV=()=>S.V.filter(v=>v.vn.slice(1,9)===today().replace(/-/g,''));
 const since=v=>v.log[v.log.length-1].t;
-const setStatus=(v,s)=>{v.status=s;v.log.push({s,t:Date.now()})};
+const setStatus=(v,s)=>{v.status=s;v.log.push({s,t:Date.now()});v.called=null;if(MSG[s])notify(v.hn,`คิว ${v.q}: ${MSG[s]}`)};
 const byPrio=a=>a.slice().sort((x,y)=>((x.tri?.esi||3)-(y.tri?.esi||3))||since(x)-since(y));
 const stockOf=code=>S.lots.filter(l=>l.code===code&&l.exp>=today()).reduce((s,l)=>s+l.qty,0);
 function fefo(code,qty){
@@ -220,7 +299,8 @@ function allergyChips(p){
 function banner(p,v){
   return `<div class="ban"><div><span class="nm">${esc(p.name)}</span> <span class="mut">HN ${esc(p.hn)} · ${age(p.dob)} ปี · ${p.sex==='F'?'หญิง':'ชาย'} · สิทธิ์ ${RIGHTS[p.rights]}${v?` · คิว ${esc(v.q)}`:''}</span></div>
   <div class="chips">${allergyChips(p)}</div>
-  ${p.meds.length?`<div class="mut">ยาที่ใช้ประจำ: ${p.meds.map(c=>esc(D[c].name)).join(', ')}</div>`:''}</div>`;
+  ${p.meds.length?`<div class="mut">ยาที่ใช้ประจำ: ${p.meds.map(c=>esc(D[c].name)).join(', ')}</div>`:''}
+  ${v&&STN[v.status]?`<div class="row" style="margin-top:8px"><button type="button" class="mint" data-a="call" data-vn="${v.vn}">${v.called?'เรียกซ้ำ':'เรียกคิว'} ${esc(v.q)}</button><span class="mut">${v.called?`เรียกแล้ว ${tm(v.called.t)} · `:''}ขึ้นจอเรียกคิว${p.line?' + แจ้งทาง LINE':' (ไม่มี LINE)'}</span></div>`:''}</div>`;
 }
 const esiB=e=>e?`<span class="esi e${e}">ESI ${e}</span>`:'';
 function listPane(status,tab){
@@ -289,6 +369,8 @@ V.reg=()=>{
      <label>เพศ<select id="nSex"><option value="F">หญิง</option><option value="M">ชาย</option></select></label>
      <label>โทรศัพท์<input id="nTel" inputmode="tel"></label>
      <label>สิทธิ์การรักษา<select id="nRt">${Object.entries(RIGHTS).map(([k,n])=>`<option value="${k}">${n}</option>`).join('')}</select></label>
+     <label>แจ้งเตือนคิวทาง LINE<select id="nLn"><option value="">ไม่ใช้ LINE</option><option value="self">ผู้ป่วยใช้เอง</option><option value="proxy">ญาติรับแจ้งเตือนแทน</option></select></label>
+     <label>ชื่อญาติ (ถ้ารับแทน)<input id="nLnN" placeholder="เช่น ลูกสาว คุณมาลี"></label>
     </div>
     <fieldset style="margin-top:12px"><legend>ประวัติแพ้ยา (บังคับตอบ ห้ามเว้นว่าง)</legend>
      <label class="radio"><input type="radio" name="al" id="alN" value="none"> ไม่มีประวัติแพ้ยา (ถามผู้ป่วยแล้ว)</label>
@@ -312,8 +394,9 @@ function regResults(){
 const ticket=t=>`<div class="ticket" role="status"><span class="big">${esc(t.q)}</span><div><b>${esc(t.name)}</b><br>${CH[t.ch]} · มีผู้ป่วยก่อนหน้า ${t.ahead} คน · รอประมาณ ${t.min} นาที<br><span style="font-size:14px">ผู้ป่วยที่มี LINE จะได้รับแจ้งเตือนเมื่อใกล้ถึงคิว (ฟีเจอร์เฟส 2)</span></div><button type="button" data-a="closeMsg">ปิด</button></div>`;
 
 V.queue=()=>{
-  const vs=todayV();
-  return `<div class="cols">${Object.keys(ST).map(s=>{const list=s==='done'?vs.filter(v=>v.status===s):byPrio(vs.filter(v=>v.status===s));return `<div class="col"><h3>${ST[s]}<span class="mut">${list.length}</span></h3><div class="list">${list.map(v=>{const p=pt(v.hn);return `<button class="item" data-a="go" data-vn="${v.vn}"><span class="q">${esc(v.q)}</span><span>${esc(p.name)} ${esiB(v.tri?.esi)}</span><span class="mut">${s==='done'?'เสร็จ '+tm(since(v)):'รอ '+mins(since(v))+' นาที'} · ${CH[v.ch]}</span></button>`}).join('')||'<p class="mut">ว่าง</p>'}</div></div>`}).join('')}</div>
+  const vs=todayV(),hp=S.help.filter(h=>!h.done);
+  return `${hp.map(h=>`<div class="alert soft" role="alert"><b>ผู้ป่วยขอความช่วยเหลือที่ ${esc(h.from)} (${tm(h.t)})</b>${h.hn?esc(mask(pt(h.hn).name))+' ':''}<button data-a="help" data-id="${h.id}" style="margin-top:6px">รับเรื่อง กำลังไป</button></div>`).join('')}
+  <div class="cols">${Object.keys(ST).map(s=>{const list=s==='done'?vs.filter(v=>v.status===s):byPrio(vs.filter(v=>v.status===s));return `<div class="col"><h3>${ST[s]}<span class="mut">${list.length}</span></h3><div class="list">${list.map(v=>{const p=pt(v.hn);return `<button class="item" data-a="go" data-vn="${v.vn}"><span class="q">${esc(v.q)}</span><span>${esc(p.name)} ${esiB(v.tri?.esi)}</span><span class="mut">${s==='done'?'เสร็จ '+tm(since(v)):'รอ '+mins(since(v))+' นาที'} · ${CH[v.ch]}</span></button>`}).join('')||'<p class="mut">ว่าง</p>'}</div></div>`}).join('')}</div>
   <p class="note">ผู้ป่วยเรียงตามระดับความเร่งด่วน (ESI) ก่อน แล้วตามเวลาที่รอ · กดที่ชื่อเพื่อไปยังจุดบริการนั้น (ถ้าบทบาทของคุณเข้าถึงได้)</p>`;
 };
 
@@ -465,6 +548,88 @@ V.audit=()=>{
 };
 const auditTable=rows=>`<table class="stack" style="margin-top:12px"><thead><tr><th>เวลา</th><th>ผู้ใช้</th><th>การกระทำ</th><th>HN</th></tr></thead><tbody>${rows.slice(0,200).map(a=>`<tr><td>${thD(ymd(new Date(a.t)))} ${tm(a.t)}</td><td>${esc(a.u)}</td><td>${esc(a.a)}</td><td>${esc(a.hn)}</td></tr>`).join('')}</tbody></table>`;
 
+/* ---------- Kiosk ---------- */
+function kFind(p){
+  if(!p){ui.kiosk={step:'notfound'};return}
+  ui.kiosk={step:'found',hn:p.hn};log('Kiosk: ผู้ป่วยยืนยันตัวตนด้วยบัตร/HN',p.hn,'Kiosk');
+}
+V.kiosk=()=>{
+  const k=ui.kiosk,p=k.hn&&pt(k.hn);let body='';
+  if(k.step==='start')body=`<h2>สวัสดีค่ะ รับบัตรคิวตรวจได้ที่นี่</h2><p>เสียบบัตรประชาชน หรือพิมพ์ HN / เบอร์โทรศัพท์</p>
+   <div class="g"><label>จำลองการเสียบบัตรประชาชนของ<select id="kCard"><option value="">เลือกผู้ป่วย</option>${S.P.map(p=>`<option value="${p.hn}">${esc(p.name)}</option>`).join('')}<option value="new">คนที่ยังไม่เคยมาคลินิก</option></select></label><button class="mint" data-a="kCard" style="align-self:end">เสียบบัตร</button></div>
+   <form id="fK" class="g"><label>หรือพิมพ์ HN / เบอร์โทร<input id="kIn" inputmode="numeric" autocomplete="off"></label><button style="align-self:end">ค้นหา</button></form>
+   <p id="kErr" style="color:#ffb3b3"></p>
+   <button data-a="kHelp">ใช้ไม่เป็น? กดเรียกเจ้าหน้าที่</button>`;
+  else if(k.step==='found'){
+    const ap=myAppt(p.hn),open=todayV().find(v=>v.hn===p.hn&&v.status!=='done');
+    body=`<h2>${esc(mask(p.name))}</h2><p>ตรวจสอบสิทธิ์: <b>${RIGHTS[p.rights]}</b> ใช้ได้วันนี้ (จำลอง)</p>
+    ${open?`<p>คุณมีคิว <b>${esc(open.q)}</b> อยู่แล้ว (${ST[open.status]})</p><button class="mint" data-a="kGo" data-ch="K">ดูบัตรคิว</button>`:
+     ap?`<p>คุณมีนัดวันนี้เวลา <b>${esc(ap.time)} น.</b></p><button class="mint" data-a="kGo" data-ch="${ap.via}">เช็คอินตามนัด</button>`:
+     `<p>เลือกบริการ</p><div class="g"><button class="mint" data-a="kGo" data-ch="K">ตรวจโรคทั่วไป</button><button class="mint" data-a="kGo" data-ch="K">ติดตามอาการ / รับยาโรคประจำตัว</button></div>`}
+    <div class="g"><button data-a="kStart">ไม่ใช่ฉัน / เริ่มใหม่</button><button data-a="kHelp">เรียกเจ้าหน้าที่</button></div>`;
+  }
+  else if(k.step==='ticket'){
+    const v=vt(k.vn),i=byPrio(todayV().filter(x=>x.status===v.status)).indexOf(v),w=waitEstimate();
+    body=`<p>${k.dup?'คิวของคุณ':'พิมพ์บัตรคิวแล้ว กรุณารับบัตรด้านล่าง'}</p><div class="big">${esc(v.q)}</div>
+    <p>${ST[v.status]} · มีผู้ป่วยก่อนหน้า ${Math.max(0,i)} คน · รอประมาณ ${Math.max(0,i)*w.per} นาที</p>
+    <p>${p.line?`ระบบจะแจ้งเตือนเมื่อใกล้ถึงคิวทาง LINE ของ ${esc(p.line.name)}`:'ดูหมายเลขคิวบนจอหน้าห้องตรวจ หรือสแกน QR บนบัตรคิวเพื่อรับแจ้งเตือนทาง LINE'}</p>
+    <button data-a="kStart">เสร็จสิ้น</button>`;
+  }
+  else if(k.step==='notfound')body=`<h2>ยังไม่พบประวัติ</h2><p>ผู้ป่วยใหม่กรุณาติดต่อจุดเวชระเบียนเพื่อลงทะเบียนครั้งแรก (ใช้เวลาประมาณ 3 นาที)</p><div class="g"><button class="mint" data-a="kHelp">เรียกเจ้าหน้าที่</button><button data-a="kStart">กลับหน้าแรก</button></div>`;
+  else if(k.step==='help')body=`<h2>เจ้าหน้าที่กำลังมาช่วยค่ะ</h2><p>กรุณารอที่ตู้นี้สักครู่</p><button data-a="kStart">กลับหน้าแรก</button>`;
+  return `<div class="kiosk" role="region" aria-label="หน้าจอ kiosk">${body}</div>
+  <p class="note">หน้าจอนี้ออกแบบให้ใช้กับจอสัมผัสหน้าคลินิก: ตัวหนังสือใหญ่ ปุ่มน้อย มีปุ่มเรียกเจ้าหน้าที่ทุกหน้า และไม่แสดงชื่อเต็มหรือประวัติแพ้ยาบนจอ (กันคนข้างหลังเห็น) · การเช็คสิทธิ์เป็นแบบจำลอง</p>`;
+};
+
+/* ---------- LINE ---------- */
+function bookAppt(hn,date,time,via,u){
+  const a={id:++S.apSeq,hn,date,time,via,status:'booked'};S.appts.push(a);
+  notify(hn,`จองคิวสำเร็จ ${thD(date)} เวลา ${time} น. เช็คอินผ่าน LINE หรือเสียบบัตรที่ kiosk ได้ตั้งแต่ ${S.pol.early} นาทีก่อนเวลานัด ถ้าเลยเวลานัดเกิน ${S.pol.grace} นาที ระบบจะคืนคิว`);
+  log(`จองนัด ${thD(date)} ${time} ผ่าน${VIA[via]}`,hn,u);return a;
+}
+const slotGrid=(date,act)=>`<div class="slots">${slotsFor(date).map(s=>{const left=S.pol.cap-s.used,off=s.past||left<=0;return `<button type="button" data-a="${act}" data-t="${s.time}" ${off?'disabled':''}>${s.time}<small>${s.past?'ผ่านไปแล้ว':left<=0?'เต็ม':'ว่าง '+left}</small></button>`}).join('')}</div>`;
+V.line=()=>{
+  const users=S.P.filter(p=>p.line);if(!users.find(p=>p.hn===ui.line.hn))ui.line.hn=users[0]?.hn;
+  const p=pt(ui.line.hn),L=ui.line;
+  const chat=S.notes.filter(n=>n.hn===p.hn).slice(-40).map(n=>`<div class="bub${n.me?' me':''}">${esc(n.text)}<small>${thD(ymd(new Date(n.t)))} ${tm(n.t)}</small></div>`).join('')||'<p class="mut">ยังไม่มีข้อความ</p>';
+  const book=`<div class="row"><button type="button" data-a="lnDate" data-d="t" aria-current="${L.date==='t'}" class="${L.date==='t'?'pri':''}">วันนี้</button><button type="button" data-a="lnDate" data-d="m" class="${L.date==='m'?'pri':''}">พรุ่งนี้</button><button type="button" data-a="lnView" data-v="chat">กลับ</button></div><p class="mut">เลือกเวลา (รอบละ ${S.pol.slotMin} นาที รับ ${S.pol.cap} คน)</p>${slotGrid(dateOf(L.date),'lnSlot')}`;
+  const ap=S.appts.filter(a=>a.date>=today()).sort((a,b)=>(a.date+a.time)<(b.date+b.time)?-1:1);
+  return `<div class="half">
+  <div><h2>มุมผู้ป่วย (LINE Official Account)</h2>
+   <label>จำลองเป็นผู้ใช้ LINE ของ<select id="lnP">${users.map(u=>`<option value="${u.hn}"${u.hn===p.hn?' selected':''}>${esc(u.name)}${u.line.proxy?' · ญาติรับแจ้งเตือนแทน':''}</option>`).join('')}</select></label>
+   <div class="phone"><header>คลินิกตัวอย่าง${p.line.proxy?` · ${esc(p.line.name)} (ดูแลแทน ${esc(p.name)})`:''}</header>
+    <div class="pbody" id="pbody">${L.view==='book'?book:chat}</div>
+    <div class="rich"><button data-a="lnView" data-v="book">จองคิว</button><button data-a="lnCheck">เช็คอิน (มาถึงแล้ว)</button><button data-a="lnMine">คิวของฉัน</button><button data-a="lnCancel">ยกเลิกนัด</button></div>
+   </div>
+   <p class="note">ผู้สูงอายุที่ไม่มีสมาร์ตโฟนให้ญาติผูก LINE รับแจ้งเตือนแทนได้ · ระบบจริงควรเช็คว่าผู้ป่วยอยู่ที่คลินิกก่อนให้เช็คอิน · ข้อความในจอนี้คือสิ่งที่ระบบจะส่งผ่าน LINE Messaging API</p>
+  </div>
+  <div>
+   <h2>นัดหมาย (มุมเจ้าหน้าที่)</h2>
+   ${ap.length?`<table class="stack"><thead><tr><th>วัน-เวลา</th><th>ผู้ป่วย</th><th>ช่องทาง</th><th>สถานะ</th><th></th></tr></thead><tbody>${ap.map(a=>`<tr><td>${thD(a.date)} ${esc(a.time)}</td><td>${esc(pt(a.hn).name)}</td><td>${VIA[a.via]}</td><td>${APST[a.status]}</td><td>${a.status==='booked'?`${a.date===today()?`<button data-a="apCheck" data-id="${a.id}">เช็คอินแทน</button> `:''}<button data-a="apCancel" data-id="${a.id}">ยกเลิก</button>`:''}</td></tr>`).join('')}</tbody></table>`:'<p class="mut">ยังไม่มีนัด</p>'}
+   <form class="panel" id="fTel" style="margin-top:16px"><h3>จองแทนผู้ป่วยที่โทรมา</h3>
+    <div class="g"><label>ผู้ป่วย<select id="tlP">${S.P.map(p=>`<option value="${p.hn}">${esc(p.name)} (HN ${p.hn})</option>`).join('')}</select></label>
+    <label>วัน<select id="tlD"><option value="t">วันนี้</option><option value="m">พรุ่งนี้</option></select></label>
+    <label>เวลา<select id="tlT">${telSlots('t')}</select></label></div>
+    <p id="tlErr" class="err" role="alert"></p><button class="pri">บันทึกนัด</button></form>
+   ${ui.role==='admin'?polForm():''}
+  </div></div>`;
+};
+const telSlots=d=>{const o=slotsFor(dateOf(d)).filter(s=>!s.past&&s.used<S.pol.cap);return o.map(s=>`<option>${s.time}</option>`).join('')||'<option value="">ไม่มีรอบว่าง</option>'};
+const polForm=()=>{const P=S.pol,f=(id,l,v,t='number')=>`<label>${l}<input id="${id}" type="${t}" value="${esc(v)}"></label>`;
+ return `<form class="panel" id="fPol" style="margin-top:16px"><h3>นโยบายคิว (ผู้ดูแลระบบ)</h3><div class="g">
+  ${f('poS','นาทีต่อรอบ',P.slotMin)}${f('poC','รับต่อรอบ (คน)',P.cap)}${f('poO','เปิดรับนัด',P.open,'time')}${f('poX','ปิดรับนัด',P.close,'time')}${f('poE','เช็คอินได้ก่อนนัด (นาที)',P.early)}${f('poG','คืนคิวถ้าสายเกิน (นาที)',P.grace)}${f('poN','เตือนเมื่อเหลือ (คิว)',P.nearN)}</div>
+  <p><button class="pri">บันทึกนโยบาย</button></p><p class="mut">ตัวเลขเหล่านี้คือ policy ที่ต้องตกลงกับหน้างานก่อน เช่น สายแค่ไหนถึงคืนคิว ระบบมีหน้าที่บังคับใช้ให้เหมือนกันทุกคน</p></form>`};
+
+/* ---------- จอเรียกคิว ---------- */
+V.board=()=>{
+  const vs=todayV();
+  return `<div class="board" role="region" aria-label="จอเรียกคิว">${Object.keys(STN).map(s=>{
+    const list=byPrio(vs.filter(v=>v.status===s));const now=list.filter(v=>v.called).sort((a,b)=>b.called.t-a.called.t)[0];
+    const next=list.filter(v=>v!==now).slice(0,3);
+    return `<div><h3>${STN[s]}</h3><div class="mut" style="color:#aaa">เชิญหมายเลข</div><div class="now">${now?esc(now.q):'–'}</div>${now?`<div>${esc(mask(pt(now.hn).name))}</div>`:''}<div class="nx">ถัดไป: ${next.map(v=>esc(v.q)).join(' · ')||'–'}</div></div>`}).join('')}</div>
+  <p class="note">จอนี้วางหน้าห้องตรวจสำหรับผู้ป่วยที่ไม่มีสมาร์ตโฟน แสดงชื่อแบบปิดบางส่วน · หมายเลขขึ้นเมื่อเจ้าหน้าที่กด "เรียกคิว" ที่จุดบริการ</p>`;
+};
+
 /* ---------- วาดหน้า ---------- */
 function render(){
   const R=ROLES[ui.role];
@@ -473,8 +638,9 @@ function render(){
   const vs=todayV(),badge={triage:'triage',exam:'doctor',pharmacy:'pharmacy',billing:'payment'};
   $('nav').innerHTML=R.tabs.map(t=>{const n=badge[t]?vs.filter(v=>v.status===badge[t]).length:0;return `<button data-a="tab" data-t="${t}" aria-current="${ui.tab===t}">${TABS[t]}${n?`<span class="n">${n}</span>`:''}</button>`}).join('');
   $('main').innerHTML=V[ui.tab]()+'<p class="note">ต้นแบบนี้เก็บข้อมูลไว้ในเบราว์เซอร์ของคุณเท่านั้น ข้อมูลผู้ป่วยทั้งหมดเป็นข้อมูลสมมติ ห้ามใช้ข้อมูลผู้ป่วยจริง</p>';
+  const pb=$('pbody');if(pb)pb.scrollTop=pb.scrollHeight;
 }
-const commit=()=>{save();render()};
+const commit=()=>{tick();save();render()};
 
 /* ---------- เหตุการณ์ ---------- */
 const acts={
@@ -490,7 +656,31 @@ const acts={
     $('nCid').value=c;$('nName').value=nm;$('nDob').value=`${1950+Math.floor(Math.random()*50)}-0${1+Math.floor(Math.random()*9)}-1${Math.floor(Math.random()*9)}`;$('nSex').value=nm.startsWith('นาย')?'M':'F';
     return false;
   },
-  open:e=>openVisit(e.dataset.hn),
+  open:e=>{ui.msg={ticket:openVisit(e.dataset.hn).ticket}},
+  call:e=>{const v=vt(e.dataset.vn);v.called={s:v.status,t:Date.now()};notify(v.hn,`ถึงคิว ${v.q} แล้ว เชิญที่ ${STN[v.status]}`);log(`เรียกคิว ${v.q} ที่ ${STN[v.status]}`,v.hn)},
+  help:e=>{const h=S.help.find(x=>x.id==e.dataset.id);h.done=Date.now();h.by=user();log('รับเรื่องขอความช่วยเหลือจาก '+h.from)},
+  kStart:()=>{ui.kiosk={step:'start'}},
+  kCard:()=>{const c=$('kCard').value;if(!c)return false;kFind(c==='new'?null:pt(c))},
+  kHelp:()=>{S.help.unshift({id:Date.now(),t:Date.now(),from:'Kiosk',hn:ui.kiosk.hn||''});ui.kiosk={...ui.kiosk,step:'help'}},
+  kGo:e=>{const r=openVisit(ui.kiosk.hn,e.dataset.ch,'Kiosk');ui.kiosk={step:'ticket',hn:ui.kiosk.hn,vn:r.v.vn,dup:r.dup}},
+  lnView:e=>{ui.line.view=e.dataset.v},
+  lnDate:e=>{ui.line.date=e.dataset.d},
+  lnSlot:e=>{const hn=ui.line.hn,date=dateOf(ui.line.date),time=e.dataset.t;
+    if(S.appts.some(a=>a.hn===hn&&a.date===date&&a.status==='booked')){notify(hn,'คุณมีนัดในวันนั้นอยู่แล้ว ถ้าต้องการเปลี่ยนเวลา กด "ยกเลิกนัด" ก่อน');ui.line.view='chat';return}
+    notify(hn,`จองคิว ${thD(date)} ${time} น.`,true);bookAppt(hn,date,time,'L','LINE');ui.line.view='chat'},
+  lnCheck:()=>{const hn=ui.line.hn;notify(hn,'เช็คอิน',true);
+    const open=todayV().find(v=>v.hn===hn&&v.status!=='done');if(open){notify(hn,`คุณมีคิว ${open.q} อยู่แล้ว สถานะ: ${ST[open.status]}`);return}
+    const a=myAppt(hn);if(!a){notify(hn,'ไม่พบนัดวันนี้ จองคิวผ่านเมนู "จองคิว" หรือรับบัตรคิวที่ kiosk หน้าคลินิก');return}
+    const st=slotT(a);if(Date.now()<st-S.pol.early*60000){notify(hn,`ยังเช็คอินไม่ได้ เช็คอินได้ตั้งแต่ ${tm(st-S.pol.early*60000)} น. (${S.pol.early} นาทีก่อนเวลานัด)`);return}
+    openVisit(hn,a.via,'LINE')},
+  lnMine:()=>{const hn=ui.line.hn;notify(hn,'คิวของฉัน',true);
+    const v=todayV().find(v=>v.hn===hn&&v.status!=='done');
+    if(v){const i=byPrio(todayV().filter(x=>x.status===v.status)).indexOf(v);notify(hn,`คิว ${v.q}: ${ST[v.status]} (${STN[v.status]}) ${i?`มีก่อนหน้า ${i} คิว`:'คุณเป็นคิวถัดไป'}`)}
+    else{const a=S.appts.filter(a=>a.hn===hn&&a.status==='booked');notify(hn,a.length?'นัดของคุณ: '+a.map(a=>`${thD(a.date)} ${a.time} น.`).join(', '):'ยังไม่มีคิวหรือนัด')}},
+  lnCancel:()=>{const hn=ui.line.hn;notify(hn,'ยกเลิกนัด',true);const a=S.appts.find(a=>a.hn===hn&&a.status==='booked');
+    if(!a){notify(hn,'ไม่มีนัดที่ยกเลิกได้');return}a.status='cancelled';notify(hn,`ยกเลิกนัด ${thD(a.date)} ${a.time} น. แล้ว คิวนี้ถูกคืนให้ผู้ป่วยรายอื่น`);log('ผู้ป่วยยกเลิกนัดผ่าน LINE',hn,'LINE')},
+  apCheck:e=>{const a=S.appts.find(a=>a.id==e.dataset.id);ui.msg={ticket:openVisit(a.hn,a.via).ticket}},
+  apCancel:e=>{const a=S.appts.find(a=>a.id==e.dataset.id);a.status='cancelled';notify(a.hn,`เจ้าหน้าที่ยกเลิกนัด ${thD(a.date)} ${a.time} น. ให้แล้ว`);log('ยกเลิกนัดแทนผู้ป่วย',a.hn)},
   addDx:e=>{const v=vt(ui.sel.exam);v.dx.push(e.dataset.c);ui.dxq='';log('บันทึกการวินิจฉัย '+e.dataset.c,v.hn)},
   rmDx:e=>{const v=vt(ui.sel.exam);v.dx=v.dx.filter(c=>c!==e.dataset.c)},
   rmRx:e=>{const v=vt(ui.sel.exam);const r=v.rx.splice(+e.dataset.i,1)[0];log('ลบยา '+D[r.code].name,v.hn)},
@@ -511,13 +701,16 @@ const acts={
   showRc:e=>{ui.receipt=e.dataset.vn},
   closeRc:()=>{ui.receipt=null}
 };
-function openVisit(hn){
-  const p=pt(hn),d=today(),k=ui.ch;
-  const sq=S.seq[d]||(S.seq[d]={n:0,A:0,L:0,K:0,T:0});sq.n++;sq[k]++;
+function openVisit(hn,k=ui.ch,u){
+  const p=pt(hn),d=today();
+  const open=todayV().find(v=>v.hn===hn&&v.status!=='done');if(open)return {v:open,dup:true};
+  const sq=S.seq[d]||(S.seq[d]={n:0,A:0,L:0,K:0,T:0});sq.n++;sq[k]=(sq[k]||0)+1;
   const w=waitEstimate();
   const v={vn:'V'+d.replace(/-/g,'')+pad(sq.n,3),hn,q:k+pad(sq[k],3),ch:k,status:'triage',log:[{s:'triage',t:Date.now()}],tri:null,soap:{s:'',o:'',a:'',p:''},dx:[],rx:[]};
-  S.V.push(v);log(`ออกคิว ${v.q} (${CH[k]})`,hn);
-  ui.msg={ticket:{q:v.q,name:p.name,ch:k,ahead:w.ahead,min:w.min}};
+  S.V.push(v);log(`ออกคิว ${v.q} (${CH[k]})`,hn,u);
+  const ap=myAppt(hn);if(ap){ap.status='checked';ap.vn=v.vn}
+  notify(hn,`${ap?'เช็คอินแล้ว ':''}ได้คิว ${v.q} มีผู้ป่วยก่อนหน้า ${w.ahead} คน รอประมาณ ${w.min} นาที`);
+  return {v,w,ticket:{q:v.q,name:p.name,ch:k,ahead:w.ahead,min:w.min}};
 }
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-a]');if(!b)return;
@@ -537,7 +730,11 @@ document.addEventListener('input',e=>{
   else if(t.id==='dxq'){ui.dxq=t.value;const pos=t.selectionStart;render();const n=$('dxq');n.focus();n.setSelectionRange(pos,pos)}
   else if(t.id==='bc'){const d=DRUGS.find(d=>d.bc===t.value.trim()||d.code===t.value.trim().toUpperCase());if(d){$('rcD').value=d.code;$('rcL').focus()}}
 });
-document.addEventListener('change',e=>{if(e.target.id==='ch')ui.ch=e.target.value});
+document.addEventListener('change',e=>{const t=e.target;
+  if(t.id==='ch')ui.ch=t.value;
+  else if(t.id==='lnP'){ui.line.hn=t.value;ui.line.view='chat';render()}
+  else if(t.id==='tlD')$('tlT').innerHTML=telSlots(t.value);
+});
 document.addEventListener('submit',e=>{
   e.preventDefault();const id=e.target.id,n=x=>parseFloat($(x).value);
   if(id==='fNew'){
@@ -545,8 +742,9 @@ document.addEventListener('submit',e=>{
     const err=!cidOk(cid)?'เลขบัตรประชาชนไม่ถูกต้อง (ตรวจหลักสุดท้ายไม่ผ่าน)':S.P.some(p=>p.cid===cid)?'เลขบัตรนี้ลงทะเบียนแล้ว ค้นหาทางซ้าย':!name?'กรุณาใส่ชื่อ':!dob?'กรุณาใส่วันเกิด':!al?'กรุณาตอบประวัติแพ้ยา (ไม่มี หรือ มี)':al==='yes'&&!$('alRe').value.trim()?'กรุณาระบุอาการที่แพ้':'';
     if(err){$('nErr').textContent=err;return}
     const hn=pad(Math.max(...S.P.map(p=>+p.hn))+1,6);
-    S.P.push({hn,cid,name,dob,sex:$('nSex').value,phone:$('nTel').value.trim(),rights:$('nRt').value,alStatus:al,allergies:al==='yes'?[{agent:$('alAg').value,reaction:$('alRe').value.trim()}]:[],meds:[]});
-    log('ลงทะเบียนผู้ป่วยใหม่',hn);openVisit(hn);commit();
+    S.P.push({hn,cid,name,dob,sex:$('nSex').value,phone:$('nTel').value.trim(),rights:$('nRt').value,alStatus:al,allergies:al==='yes'?[{agent:$('alAg').value,reaction:$('alRe').value.trim()}]:[],meds:[],
+      line:$('nLn').value==='self'?{name:name.split(' ')[0],proxy:false}:$('nLn').value==='proxy'?{name:$('nLnN').value.trim()||'ญาติ',proxy:true}:null});
+    log('ลงทะเบียนผู้ป่วยใหม่',hn);ui.msg={ticket:openVisit(hn).ticket};commit();
   }
   else if(id==='fTri'){
     const v=vt(ui.sel.triage),t={w:n('tW'),sys:n('tSys'),dia:n('tDia'),p:n('tP'),temp:n('tT'),rr:n('tRR'),o2:n('tO2'),cc:$('tCC').value.trim(),esi:+$('tESI').value};
@@ -577,6 +775,23 @@ document.addEventListener('submit',e=>{
     if(ex)ex.qty+=qty;else S.lots.push({id:++S.lotSeq,code,lot,exp,qty});
     S.moves.unshift({t:Date.now(),type:'รับเข้า',code,lot,qty});log(`รับยาเข้าคลัง ${D[code].name} lot ${lot} × ${qty}`);commit();
   }
+  else if(id==='fK'){
+    const x=$('kIn').value.replace(/\D/g,'');if(!x)return;
+    const p=S.P.find(p=>p.hn===x.padStart(6,'0')&&x.length<=6)||S.P.find(p=>p.phone.replace(/\D/g,'')===x);
+    if(!p){$('kErr').textContent='ไม่พบข้อมูล ลองใหม่ หรือกดเรียกเจ้าหน้าที่';return}
+    kFind(p);commit();
+  }
+  else if(id==='fTel'){
+    const hn=$('tlP').value,date=dateOf($('tlD').value),time=$('tlT').value;
+    if(!time){$('tlErr').textContent='ไม่มีรอบว่างในวันนั้น';return}
+    if(S.appts.some(a=>a.hn===hn&&a.date===date&&a.status==='booked')){$('tlErr').textContent='ผู้ป่วยรายนี้มีนัดวันนั้นแล้ว';return}
+    bookAppt(hn,date,time,'T');commit();
+  }
+  else if(id==='fPol'){
+    const g=x=>+$(x).value,np={slotMin:g('poS'),cap:g('poC'),open:$('poO').value,close:$('poX').value,early:g('poE'),grace:g('poG'),nearN:g('poN')};
+    if(!(np.slotMin>=5&&np.cap>=1&&np.open<np.close&&np.early>=0&&np.grace>=0&&np.nearN>=1))return;
+    S.pol=np;log('แก้ไขนโยบายคิว');commit();
+  }
   else if(id==='fInc'){
     const d=$('incD').value.trim();if(!d){$('incD').focus();return}
     S.inc.unshift({t:Date.now(),type:$('incT').value,d,u:user(),hn:$('incH').value.trim()});log('รายงานอุบัติการณ์: '+$('incT').value,$('incH').value.trim());commit();
@@ -585,7 +800,7 @@ document.addEventListener('submit',e=>{
 
 const H=window.claude?.hot;
 H?.snapshot?.(()=>({S,ui}));
-const start=d=>{if(d&&d.S&&d.S.v===1){S=d.S;ui=Object.assign(ui,d.ui||{})}render()};
+const start=d=>{if(d&&d.S&&d.S.v===1){S=d.S;migrate(S);ui=Object.assign(ui,d.ui||{})}tick();save();render()};
 H?.ready?H.ready(start):start(H?.data??{});
 }
 </script>

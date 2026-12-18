@@ -43,6 +43,9 @@ npm run dev
    (ไม่บังคับ: `VITE_LINE_OA_ID` เช่น `@abc1234` เพื่อแสดงลิงก์เพิ่มเพื่อน OA ข้างรหัสเชื่อม LINE)
 4. Deploy
 
+ตอนนี้ขึ้นแล้วที่ https://his-clinic-nu.vercel.app (โปรเจกต์ `his-clinic` บัญชี md-cmnh, LINE OA `@626gwano`)
+ทุกครั้งที่ push ขึ้น production branch Vercel จะ build และ deploy ให้เอง
+
 **ห้าม** ใส่ service_role หรือ secret key ในตัวแปรที่ขึ้นต้นด้วย `VITE_` เพราะจะถูกส่งไปที่เบราว์เซอร์
 
 ## เพิ่มพนักงาน

@@ -1,0 +1,128 @@
+import { useEffect, useState, type ReactElement } from 'react'
+import type { Session } from '@supabase/supabase-js'
+import { configured, supabase } from './lib/supabase'
+import { AppProvider, useApp } from './lib/app'
+import { ROLE_TH, errMsg } from './lib/util'
+import type { Role, Staff, VisitStatus } from './lib/types'
+import Login from './pages/Login'
+import Queue from './pages/Queue'
+import Patients from './pages/Patients'
+import Triage from './pages/Triage'
+import Exam from './pages/Exam'
+import Pharmacy from './pages/Pharmacy'
+import Billing from './pages/Billing'
+import Stock from './pages/Stock'
+import Audit from './pages/Audit'
+import Board from './pages/Board'
+
+interface Tab { id: string; label: string; roles: Role[]; count?: VisitStatus; el: () => ReactElement }
+
+const TABS: Tab[] = [
+  { id: 'queue', label: 'คิววันนี้', roles: ['reception', 'nurse', 'doctor', 'pharmacist', 'cashier'], el: () => <Queue /> },
+  { id: 'patients', label: 'เวชระเบียน / นัด', roles: ['reception', 'nurse', 'doctor'], el: () => <Patients /> },
+  { id: 'triage', label: 'ซักประวัติ', roles: ['nurse', 'doctor'], count: 'triage', el: () => <Triage /> },
+  { id: 'exam', label: 'ห้องตรวจ', roles: ['doctor'], count: 'doctor', el: () => <Exam /> },
+  { id: 'pharmacy', label: 'ห้องยา', roles: ['pharmacist'], count: 'pharmacy', el: () => <Pharmacy /> },
+  { id: 'billing', label: 'การเงิน', roles: ['cashier'], count: 'payment', el: () => <Billing /> },
+  { id: 'stock', label: 'คลังยา', roles: ['pharmacist', 'doctor', 'nurse'], el: () => <Stock /> },
+  { id: 'audit', label: 'Audit', roles: [], el: () => <Audit /> },
+  { id: 'board', label: 'จอเรียกคิว', roles: ['reception', 'nurse', 'doctor', 'pharmacist', 'cashier'], el: () => <Board /> },
+]
+
+const IDLE_MS = 15 * 60 * 1000 // shared counter PCs: sign out after 15 min idle
+
+function useHash(): [string, (h: string) => void] {
+  const [h, setH] = useState(() => location.hash.slice(2))
+  useEffect(() => {
+    const f = () => setH(location.hash.slice(2))
+    addEventListener('hashchange', f)
+    return () => removeEventListener('hashchange', f)
+  }, [])
+  return [h, (x: string) => { location.hash = '/' + x }]
+}
+
+function Shell() {
+  const { staff, can, queue, queueErr } = useApp()
+  const tabs = TABS.filter(t => can(...t.roles))
+  const [hash, go] = useHash()
+  const cur = tabs.find(t => t.id === hash) ?? tabs[0]
+
+  useEffect(() => {
+    let last = Date.now()
+    const bump = () => { last = Date.now() }
+    const evs = ['pointerdown', 'keydown'] as const
+    evs.forEach(e => addEventListener(e, bump))
+    const t = setInterval(() => {
+      if (Date.now() - last > IDLE_MS && location.hash !== '#/board') void supabase.auth.signOut()
+    }, 30000)
+    return () => { evs.forEach(e => removeEventListener(e, bump)); clearInterval(t) }
+  }, [])
+
+  if (cur.id === 'board' && hash === 'board') {
+    return <Board full onExit={() => go(tabs[0].id)} />
+  }
+
+  return (
+    <>
+      <header>
+        <div>
+          <h1>{staff.clinics?.name ?? 'คลินิก'}</h1>
+          <p>{staff.display_name} · {ROLE_TH[staff.role]}</p>
+        </div>
+        <button onClick={() => void supabase.auth.signOut()}>ออกจากระบบ</button>
+      </header>
+      <nav aria-label="เมนูหลัก">
+        {tabs.map(t => {
+          const n = t.count ? queue.filter(q => q.status === t.count).length : 0
+          return (
+            <button key={t.id} aria-current={t.id === cur.id} onClick={() => go(t.id)}>
+              {t.label}{n > 0 && <span className="n">{n}</span>}
+            </button>
+          )
+        })}
+      </nav>
+      <main>
+        {queueErr && <div className="alert hard">โหลดคิวไม่ได้: {queueErr}</div>}
+        {cur.el()}
+      </main>
+    </>
+  )
+}
+
+export default function App() {
+  const [session, setSession] = useState<Session | null | undefined>(undefined)
+  const [staff, setStaff] = useState<Staff | null | undefined>(undefined)
+  const [err, setErr] = useState('')
+
+  useEffect(() => {
+    void supabase.auth.getSession().then(({ data }) => setSession(data.session))
+    const { data } = supabase.auth.onAuthStateChange((_e, s) => setSession(s))
+    return () => data.subscription.unsubscribe()
+  }, [])
+
+  const uid = session?.user.id
+  useEffect(() => {
+    if (!uid) { setStaff(undefined); return }
+    void supabase.from('staff').select('*, clinics(name, consult_fee)').eq('user_id', uid).maybeSingle()
+      .then(({ data, error }) => {
+        if (error) setErr(errMsg(error))
+        setStaff((data as Staff | null) ?? null)
+      })
+  }, [uid])
+
+  if (!configured) {
+    return <main><div className="alert hard">ยังไม่ได้ตั้งค่า VITE_SUPABASE_URL และ VITE_SUPABASE_PUBLISHABLE_KEY (ดู app/.env.example)</div></main>
+  }
+  if (session === undefined) return <main className="mut">กำลังโหลด…</main>
+  if (!session) return <Login />
+  if (staff === undefined) return <main className="mut">กำลังโหลดข้อมูลผู้ใช้…</main>
+  if (!staff || !staff.active) {
+    return (
+      <main>
+        <div className="alert hard">{err || 'บัญชีนี้ยังไม่ได้ผูกกับคลินิก หรือถูกปิดการใช้งาน ติดต่อผู้ดูแลระบบ'}</div>
+        <button onClick={() => void supabase.auth.signOut()}>ออกจากระบบ</button>
+      </main>
+    )
+  }
+  return <AppProvider key={staff.user_id} staff={staff}><Shell /></AppProvider>
+}

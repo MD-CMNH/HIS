@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactElement } from 'react'
+import { Fragment, useEffect, useState, type ReactElement } from 'react'
 import {
   Accessibility, Banknote, Calendar, ClipboardList, FileText, HeartPulse, LogOut, MessageCircle, Monitor,
   IdCard, Package, Pill, ShieldCheck, Stethoscope, Users, type LucideIcon,
@@ -26,24 +26,32 @@ import Kiosk from './pages/Kiosk'
 import KioskSetup from './pages/KioskSetup'
 import Screens from './pages/Screens'
 
-interface Tab { id: string; label: string; icon: LucideIcon; roles: Role[]; count?: VisitStatus; el: () => ReactElement }
+interface Tab { id: string; label: string; icon: LucideIcon; roles: Role[]; group: Group; count?: VisitStatus; el: () => ReactElement }
+type Group = 'care' | 'support' | 'screens' | 'admin'
+const GROUP_TH: Record<Group, string> = { care: 'งานบริการผู้ป่วย', support: 'งานสนับสนุน', screens: 'จอและตู้', admin: 'ผู้ดูแลระบบ' }
 
 const TABS: Tab[] = [
-  { id: 'queue', label: 'คิววันนี้', icon: ClipboardList, roles: ['reception', 'nurse', 'doctor', 'pharmacist', 'cashier'], el: () => <Queue /> },
-  { id: 'patients', label: 'เวชระเบียน', icon: Users, roles: ['reception', 'nurse', 'doctor'], el: () => <Patients /> },
-  { id: 'appts', label: 'นัดหมาย', icon: Calendar, roles: ['reception', 'nurse', 'doctor'], el: () => <Appointments /> },
-  { id: 'triage', label: 'ซักประวัติ', icon: HeartPulse, roles: ['nurse', 'doctor'], count: 'triage', el: () => <Triage /> },
-  { id: 'exam', label: 'ห้องตรวจ', icon: Stethoscope, roles: ['doctor'], count: 'doctor', el: () => <Exam /> },
-  { id: 'pharmacy', label: 'ห้องยา', icon: Pill, roles: ['pharmacist'], count: 'pharmacy', el: () => <Pharmacy /> },
-  { id: 'billing', label: 'การเงิน', icon: Banknote, roles: ['cashier'], count: 'payment', el: () => <Billing /> },
-  { id: 'finance', label: 'บัญชีการเงิน', icon: FileText, roles: ['cashier'], el: () => <Finance /> },
-  { id: 'stock', label: 'คลังยา', icon: Package, roles: ['pharmacist', 'doctor', 'nurse'], el: () => <Stock /> },
-  { id: 'porter', label: 'เวรเปล', icon: Accessibility, roles: ['reception', 'nurse', 'doctor', 'porter'], el: () => <Porter /> },
-  { id: 'line', label: 'LINE', icon: MessageCircle, roles: ['reception', 'nurse', 'doctor'], el: () => <LineInbox /> },
-  { id: 'audit', label: 'Audit', icon: ShieldCheck, roles: [], el: () => <Audit /> },
-  { id: 'kiosk', label: 'ตู้ Kiosk', icon: IdCard, roles: ['reception'], el: () => <KioskSetup /> },
-  { id: 'board', label: 'จอเรียกคิว', icon: Monitor, roles: ['reception', 'nurse', 'doctor', 'pharmacist', 'cashier'], el: () => <Board /> },
+  { id: 'queue', label: 'คิววันนี้', icon: ClipboardList, roles: ['reception', 'nurse', 'doctor', 'pharmacist', 'cashier'], group: 'care', el: () => <Queue /> },
+  { id: 'patients', label: 'เวชระเบียน', icon: Users, roles: ['reception', 'nurse', 'doctor'], group: 'care', el: () => <Patients /> },
+  { id: 'appts', label: 'นัดหมาย', icon: Calendar, roles: ['reception', 'nurse', 'doctor'], group: 'care', el: () => <Appointments /> },
+  { id: 'triage', label: 'ซักประวัติ', icon: HeartPulse, roles: ['nurse', 'doctor'], group: 'care', count: 'triage', el: () => <Triage /> },
+  { id: 'exam', label: 'ห้องตรวจ', icon: Stethoscope, roles: ['doctor'], group: 'care', count: 'doctor', el: () => <Exam /> },
+  { id: 'pharmacy', label: 'ห้องยา', icon: Pill, roles: ['pharmacist'], group: 'care', count: 'pharmacy', el: () => <Pharmacy /> },
+  { id: 'billing', label: 'การเงิน', icon: Banknote, roles: ['cashier'], group: 'care', count: 'payment', el: () => <Billing /> },
+  { id: 'finance', label: 'บัญชีการเงิน', icon: FileText, roles: ['cashier'], group: 'support', el: () => <Finance /> },
+  { id: 'stock', label: 'คลังยา', icon: Package, roles: ['pharmacist', 'doctor', 'nurse'], group: 'support', el: () => <Stock /> },
+  { id: 'porter', label: 'เวรเปล', icon: Accessibility, roles: ['reception', 'nurse', 'doctor', 'porter'], group: 'support', el: () => <Porter /> },
+  { id: 'line', label: 'LINE', icon: MessageCircle, roles: ['reception', 'nurse', 'doctor'], group: 'support', el: () => <LineInbox /> },
+  { id: 'audit', label: 'Audit', icon: ShieldCheck, roles: [], group: 'admin', el: () => <Audit /> },
+  { id: 'kiosk', label: 'ตู้ Kiosk', icon: IdCard, roles: ['reception'], group: 'screens', el: () => <KioskSetup /> },
+  { id: 'board', label: 'จอเรียกคิว', icon: Monitor, roles: ['reception', 'nurse', 'doctor', 'pharmacist', 'cashier'], group: 'screens', el: () => <Board /> },
 ]
+
+const GROUPS: Group[] = ['care', 'support', 'screens', 'admin']
+// first page after sign-in, per role
+const HOME: Partial<Record<Role, string>> = {
+  reception: 'queue', nurse: 'triage', doctor: 'exam', pharmacist: 'pharmacy', cashier: 'billing', porter: 'porter', admin: 'queue',
+}
 
 const IDLE_MS = 15 * 60 * 1000 // shared counter PCs: sign out after 15 min idle
 
@@ -60,8 +68,10 @@ function useHash(): [string, (h: string) => void] {
 function Shell() {
   const { staff, can, queue, queueErr } = useApp()
   const tabs = TABS.filter(t => can(...t.roles))
+    .sort((a, b) => GROUPS.indexOf(a.group) - GROUPS.indexOf(b.group))
   const [hash, go] = useHash()
-  const cur = tabs.find(t => t.id === hash) ?? tabs[0]
+  // no page in the URL: open the role's own work list
+  const cur = tabs.find(t => t.id === hash) ?? tabs.find(t => t.id === HOME[staff.role]) ?? tabs[0]
 
   useEffect(() => {
     let last = Date.now()
@@ -75,7 +85,7 @@ function Shell() {
   }, [])
 
   if (cur.id === 'board' && hash === 'board') {
-    return <Board full onExit={() => go(tabs[0].id)} />
+    return <Board full onExit={() => go(HOME[staff.role] ?? tabs[0].id)} />
   }
   if (hash === 'kiosk-run' && can('reception')) {
     return <Kiosk clinic={staff.clinics?.name} onHold={() => go('kiosk')} />
@@ -92,15 +102,19 @@ function Shell() {
           </div>
         </div>
         <nav aria-label="เมนูหลัก">
-          {tabs.map(t => {
+          {tabs.map((t, i) => {
+            const head = new Set(tabs.map(x => x.group)).size > 1 && t.group !== tabs[i - 1]?.group
             const n = t.count ? queue.filter(q => q.status === t.count).length : 0
             const Icon = t.icon
             return (
-              <button key={t.id} aria-current={t.id === cur.id} onClick={() => go(t.id)}>
+              <Fragment key={t.id}>
+              {head && <div className="grp" role="presentation">{GROUP_TH[t.group]}</div>}
+              <button aria-current={t.id === cur.id} onClick={() => go(t.id)}>
                 <Icon size={18} aria-hidden="true" />
                 <span>{t.label}</span>
                 {n > 0 && <span className="n" aria-label={`${n} ราย`}>{n}</span>}
               </button>
+              </Fragment>
             )
           })}
         </nav>

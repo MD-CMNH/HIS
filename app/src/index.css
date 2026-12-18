@@ -1,10 +1,10 @@
-/* Design system: medical teal (ui-ux-pro-max: Medical Clinic palette, App Shell, Minimalism/Swiss)
-   Primary text-on-teal uses teal-700 so white text keeps >= 4.5:1 contrast. */
+/* Design system: Masterpeace brand (ginkgo teal + gold). The logo teal #62B0A9 is only 2.5:1 on white,
+   so it is used for accents; buttons and text use the deeper #1F7A73 (5.1:1 with white). */
 :root{color-scheme:light dark;
-  --bg:light-dark(#f4f8f9,#0b1418);--surface:light-dark(#fff,#111d22);--ink:light-dark(#0f2a33,#e6f1f3);--mut:light-dark(#4b5d66,#9fb3ba);
-  --line:light-dark(#dce7eb,#22343b);--card:light-dark(#eef5f7,#15242a);
-  --pri:light-dark(#0e7490,#22b8cf);--on-pri:light-dark(#fff,#04222a);--pri-soft:light-dark(#e0f4f7,#0f3440);--pri-ink:light-dark(#0b5568,#9be7f2);
-  --mint:light-dark(#d4f1f5,#123a44);
+  --bg:light-dark(#f5f8f7,#0b1418);--surface:light-dark(#fff,#111d22);--ink:light-dark(#0f2a33,#e6f1f3);--mut:light-dark(#4b5d66,#9fb3ba);
+  --line:light-dark(#dbe8e5,#22343b);--card:light-dark(#eef6f4,#15242a);
+  --pri:light-dark(#1f7a73,#6cc4bc);--on-pri:light-dark(#fff,#04201d);--pri-soft:light-dark(#e4f3f1,#12332f);--pri-ink:light-dark(#125b56,#a6e3dc);
+  --mint:light-dark(#d5eeea,#153b36);--brand:#62b0a9;--gold:#e3bd7a;--gold-ink:light-dark(#8a6420,#f0d39d);
   --red:light-dark(#b42318,#ff8a80);--redbg:light-dark(#fdecea,#3a1512);--amb:light-dark(#8a5300,#ffcf70);--ambbg:light-dark(#fff4d6,#3a2c08);
   --ok:light-dark(#166534,#5fd68b);--okbg:light-dark(#e3f6ea,#10301d);
   --shadow:0 1px 2px rgb(15 42 51/.06),0 1px 3px rgb(15 42 51/.04);--r:12px;--side:248px}
@@ -26,7 +26,9 @@ h1{font-size:clamp(22px,3vw,28px)}h2{font-size:20px}h3{font-size:17px}
 .side nav{display:flex;flex-direction:column;gap:2px;overflow-y:auto;flex:1}
 .side nav button,.side .out{display:flex;align-items:center;gap:10px;width:100%;border:0;background:none;color:var(--mut);padding:10px 12px;min-height:44px;border-radius:10px;font-weight:600;text-align:start;transition:background .15s,color .15s}
 .side nav button:hover,.side .out:hover{background:var(--card);color:var(--ink)}
-.side nav button[aria-current=true]{background:var(--pri-soft);color:var(--pri-ink)}
+.side nav button[aria-current=true]{background:var(--pri-soft);color:var(--pri-ink);box-shadow:inset 3px 0 0 var(--gold)}
+.side nav .grp{font-size:12px;font-weight:700;color:var(--mut);letter-spacing:.04em;padding:12px 12px 4px}
+.side nav .grp:first-child{padding-top:2px}
 .side nav button svg,.side .out svg{flex:none}
 .side nav button span:first-of-type{flex:1}
 .side .n{min-width:22px;padding:0 7px;border-radius:11px;background:var(--pri);color:var(--on-pri);font-size:12px;line-height:20px;text-align:center}
@@ -40,6 +42,7 @@ main.shell>*{max-width:1280px}
   .brand .logo{width:32px;height:32px}
   .side nav{order:3;flex:0 0 100%;flex-direction:row;overflow-x:auto;scrollbar-width:none;gap:4px}
   .side nav button{width:auto;flex:none;padding:8px 12px}
+  .side nav .grp{display:none}
   .side .out{width:auto;border:0;border-radius:10px;padding:8px 10px}
   .side .out span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
   main.shell{margin-inline-start:0;padding:16px 12px 48px}
@@ -73,6 +76,9 @@ label>input,label>select,label>textarea{margin-top:4px;color:var(--ink)}
 .item[aria-current=true] .mut{color:var(--mut)}
 .ban{border:1px solid var(--line);border-inline-start:5px solid var(--pri);padding:12px 16px;margin-bottom:16px;background:var(--surface);border-radius:var(--r);box-shadow:var(--shadow)}
 .ban .nm{font-size:22px;font-weight:700}
+@media (min-width:1024px){.ban{position:sticky;top:8px;z-index:5;box-shadow:0 6px 18px rgb(15 42 51/.10)}}
+.ban .chip{font-size:14px;padding:3px 12px}
+.ban .chip.bad{font-weight:700}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
 .chip{font-size:13px;padding:2px 10px;border-radius:999px;background:var(--card);border:1px solid var(--line)}
 .chip.bad{background:var(--redbg);color:var(--red);border-color:var(--red);font-weight:600}

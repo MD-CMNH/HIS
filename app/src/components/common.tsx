@@ -89,7 +89,9 @@ export function PatientBanner({ patientId, context, visit }: { patientId: string
       <div className="chips">
         {p.allergy_status === 'none'
           ? <span className="chip ok">ไม่มีประวัติแพ้ยา (ซักแล้ว)</span>
-          : al.map(a => <span key={a.id} className="chip bad">แพ้ {agentName(a.agent)}: {a.reaction}</span>)}
+          : al.length
+            ? al.map(a => <span key={a.id} className="chip bad">⚠ แพ้ {agentName(a.agent)}: {a.reaction}</span>)
+            : <span className="chip bad">⚠ มีประวัติแพ้ยา แต่ยังไม่ได้ระบุยา ตรวจสอบก่อนสั่งหรือจ่ายยา</span>}
         {meds.map(m => <span key={m} className="chip">ยาประจำ: {drugs.find(d => d.id === m)?.name ?? m}</span>)}
       </div>
     </div>

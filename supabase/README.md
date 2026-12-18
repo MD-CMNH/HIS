@@ -6,6 +6,10 @@
 | `migrations/…_queue_jobs.sql` | งานทุก 1 นาที (pg_cron): เตือนก่อนนัด, คืนคิวคนไม่มา, แจ้ง "ใกล้ถึงคิว" |
 | `seed.sql` | ข้อมูลตัวอย่าง **ผู้ป่วยสมมติทั้งหมด** ห้ามใส่ในฐานข้อมูลที่มีผู้ป่วยจริง |
 | `tests/clinic_flow.sql` | ทดสอบทั้ง flow ในแต่ละบทบาท และทดสอบว่าสิ่งที่ไม่ควรทำถูกบล็อก |
+| `migrations/…_line_oa.sql`, `…_line_oa_tidy.sql` | LINE OA: ผูก LINE ด้วยรหัส 6 หลัก, outbox ส่งซ้ำได้, ข้อความขาเข้า, pg_net ปลุก Edge Function |
+| `functions/line-webhook` | รับ event จาก LINE (ตรวจ X-Line-Signature): รหัสเชื่อม, คิวของฉัน, เช็คอิน, ข้อความถึงคลินิก |
+| `functions/line-send` | ส่งข้อความที่ค้างใน `line_messages` (ถูกเรียกทันทีเมื่อมีข้อความใหม่ และทุก 1 นาที) |
+| `tests/line_flow.sql`, `functions/tests/line_test.ts` | ทดสอบฝั่งฐานข้อมูล และทดสอบ Edge Function (`npx deno test functions/tests`) |
 
 ## กฎที่ฐานข้อมูลบังคับเอง (UI ข้ามไม่ได้)
 
@@ -34,6 +38,33 @@
 สถานะตอนนี้: โปรเจกต์ทดลอง `his-clinic` (ref `rziolirvpfkfncwnmcyd`, org "HIS") ลง migration ครบและใส่ seed แล้ว
 รันชุดทดสอบ `tests/clinic_flow.sql` บนเซิร์ฟเวอร์จริงผ่าน (ทั้งหมดอยู่ใน begin…rollback จึงไม่ทิ้งข้อมูลไว้)
 และ Security Advisor ไม่พบปัญหา
+ชุด `tests/line_flow.sql` รันบนเซิร์ฟเวอร์จริงผ่านเช่นกัน และ Edge Function ทั้งสองตัว deploy แล้ว (รอใส่กุญแจ LINE)
+
+## ต่อ LINE OA
+
+ฝั่งฐานข้อมูลและ Edge Function ติดตั้งแล้ว ที่เหลือคือใส่กุญแจของ LINE
+(ถ้ายังไม่ใส่ ข้อความจะค้างอยู่ในคิวสถานะ `pending` ไม่หาย)
+
+1. สร้าง LINE Official Account ที่ manager.line.biz แล้วเปิด Messaging API (จะได้ channel ใน developers.line.biz)
+2. ใน LINE Developers > channel > copy **Channel secret** (แท็บ Basic settings) และกด Issue **Channel access token (long-lived)** (แท็บ Messaging API)
+3. ใน Supabase > Edge Functions > Secrets เพิ่ม
+   - `LINE_CHANNEL_SECRET`
+   - `LINE_CHANNEL_ACCESS_TOKEN`
+
+   **ห้ามใส่สองค่านี้ใน git หรือในเว็บแอป**
+4. LINE Developers > Messaging API:
+   - Webhook URL = `https://rziolirvpfkfncwnmcyd.supabase.co/functions/v1/line-webhook` แล้วกด Verify
+   - เปิด "Use webhook"
+5. LINE OA Manager > ตั้งค่าการตอบกลับ: ปิด "ข้อความตอบกลับอัตโนมัติ" และ "ข้อความทักทาย" (ระบบตอบเอง)
+6. ทดสอบ: เปิดหน้าผู้ป่วยในเว็บแอป > "รหัสเชื่อม LINE ผู้ป่วย" > เพิ่มเพื่อน OA แล้วส่งรหัส 6 หลัก > พิมพ์ "คิวของฉัน"
+
+ข้อจำกัดตอนนี้:
+- ใช้ OA เดียวต่อหนึ่งโปรเจกต์ ถ้ามีหลายสาขาต้องแยก OA ต้องทำเพิ่ม
+- ห้ามส่งผลตรวจหรือข้อมูลการรักษาทาง LINE ส่งได้แค่นัด คิว และข้อความทั่วไป
+- รหัสผิด 5 ครั้งใน 1 ชั่วโมง LINE นั้นจะถูกล็อก 1 ชั่วโมง
+- คนที่บล็อก OA จะถูกยกเลิกการเชื่อมอัตโนมัติ
+- คำสั่งที่รับ: รหัส 6 หลัก, คิวของฉัน, เช็คอิน, ช่วยเหลือ, ยกเลิกการเชื่อมต่อ
+- ข้อความอื่นจะเข้ากล่อง "LINE" ในเว็บแอปให้พนักงานตอบ
 
 ## ทดสอบในเครื่อง
 

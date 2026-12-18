@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase'
 import { useApp } from '../lib/app'
 import { age, bkkNowMinutes, bkkToday, cidOk, errMsg, RIGHTS_TH, thDate } from '../lib/util'
 import { Msg, PatientBanner } from '../components/common'
+import LineLinks from '../components/LineLinks'
 import type { Appointment, Patient, Visit } from '../lib/types'
 
 export default function Patients() {
@@ -123,6 +124,7 @@ function PatientDetail({ p }: { p: Patient }) {
         </div>
       )}
       <Msg err={err} ok={ok} />
+      <LineLinks patientId={p.id} />
 
       <h3 style={{ marginTop: 20 }}>นัดหมาย</h3>
       {appts.filter(a => a.status === 'booked').map(a => (

@@ -14,6 +14,7 @@ import Billing from './pages/Billing'
 import Stock from './pages/Stock'
 import Audit from './pages/Audit'
 import Board from './pages/Board'
+import LineInbox from './pages/LineInbox'
 
 interface Tab { id: string; label: string; roles: Role[]; count?: VisitStatus; el: () => ReactElement }
 
@@ -25,6 +26,7 @@ const TABS: Tab[] = [
   { id: 'pharmacy', label: 'ห้องยา', roles: ['pharmacist'], count: 'pharmacy', el: () => <Pharmacy /> },
   { id: 'billing', label: 'การเงิน', roles: ['cashier'], count: 'payment', el: () => <Billing /> },
   { id: 'stock', label: 'คลังยา', roles: ['pharmacist', 'doctor', 'nurse'], el: () => <Stock /> },
+  { id: 'line', label: 'LINE', roles: ['reception', 'nurse', 'doctor'], el: () => <LineInbox /> },
   { id: 'audit', label: 'Audit', roles: [], el: () => <Audit /> },
   { id: 'board', label: 'จอเรียกคิว', roles: ['reception', 'nurse', 'doctor', 'pharmacist', 'cashier'], el: () => <Board /> },
 ]

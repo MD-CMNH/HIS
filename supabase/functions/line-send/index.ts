@@ -4,7 +4,7 @@
 // it is harmless if someone else triggers it.
 import { createClient } from 'npm:@supabase/supabase-js@2.120.1'
 import { lineApi } from '../_shared/line.ts'
-import { drain } from './sender.ts'
+import { drain, PATIENT_BOX, STAFF_BOX } from './sender.ts'
 
 Deno.serve(async () => {
   const token = Deno.env.get('LINE_CHANNEL_ACCESS_TOKEN')
@@ -14,7 +14,8 @@ Deno.serve(async () => {
     auth: { persistSession: false, autoRefreshToken: false },
   })
   try {
-    return Response.json(await drain(db, lineApi(token)))
+    const api = lineApi(token), opts = { batch: 50, maxBatches: 5 }
+    return Response.json({ patients: await drain(db, api, opts, PATIENT_BOX), staff: await drain(db, api, opts, STAFF_BOX) })
   } catch (e) {
     console.error(e)
     return Response.json({ error: String(e) }, { status: 500 })

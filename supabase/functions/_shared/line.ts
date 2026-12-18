@@ -15,10 +15,22 @@ export interface TextMessage { type: 'text'; text: string; quickReply?: { items:
 // Shortcut buttons under every message the OA sends (max 13)
 export const quick = (label: string): QuickReply => ({ type: 'action', action: { type: 'message', label, text: label } })
 export const MENU = { items: ['คิวของฉัน', 'เช็คอิน', 'จองนัด', 'ยืนยันนัด', 'เลื่อนนัด', 'ยกเลิกนัด', 'ช่วยเหลือ'].map(quick) }
+// Porters get their own shortcut instead of the patient menu
+export const STAFF_MENU = { items: [quick('งานเปล')] }
+
+export interface Choice { label: string; data: string }
+// Choices become postback buttons (max 13); their data comes back as the next step
+export function postbacks(options: Choice[], tail: QuickReply[] = []): { items: QuickReply[] } {
+  const items: QuickReply[] = options.slice(0, 13 - tail.length).map(o => ({
+    type: 'action',
+    action: { type: 'postback', label: o.label.slice(0, 20), data: o.data.slice(0, 300), displayText: o.label },
+  }))
+  return { items: [...items, ...tail] }
+}
 
 export interface LineApi {
   reply(replyToken: string, messages: TextMessage[]): Promise<void>
-  push(to: string, text: string, retryKey: string): Promise<{ result: PushResult; detail?: string }>
+  push(to: string, text: string, retryKey: string, quickReply?: { items: QuickReply[] }): Promise<{ result: PushResult; detail?: string }>
   displayName(userId: string): Promise<string | null>
 }
 
@@ -31,11 +43,11 @@ export function lineApi(token: string, fetchFn: typeof fetch = fetch): LineApi {
       const r = await fetchFn(`${API}/message/reply`, { method: 'POST', headers: auth, body: JSON.stringify({ replyToken, messages }) })
       if (!r.ok) console.error('LINE reply failed', r.status, await r.text())
     },
-    async push(to, text, retryKey) {
+    async push(to, text, retryKey, quickReply = MENU) {
       const r = await fetchFn(`${API}/message/push`, {
         method: 'POST',
         headers: { ...auth, 'X-Line-Retry-Key': retryKey },
-        body: JSON.stringify({ to, messages: [{ type: 'text', text, quickReply: MENU }] }),
+        body: JSON.stringify({ to, messages: [{ type: 'text', text, quickReply }] }),
       })
       if (r.ok) return { result: 'ok' }
       const detail = `LINE ${r.status}: ${(await r.text()).slice(0, 300)}`

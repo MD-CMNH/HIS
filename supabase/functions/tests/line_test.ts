@@ -2,7 +2,7 @@
 import { assert, assertEquals, assertMatch } from 'jsr:@std/assert@1'
 import { lineApi, MENU, retryKey, verifySignature, type LineApi, type Rpc, type TextMessage } from '../_shared/line.ts'
 import { handleEvent, HELP } from '../line-webhook/handler.ts'
-import { drain } from '../line-send/sender.ts'
+import { drain, STAFF_BOX } from '../line-send/sender.ts'
 
 const U = 'U' + 'a'.repeat(32)
 
@@ -174,4 +174,42 @@ Deno.test('push: every pushed message carries the menu', async () => {
   const api = lineApi('t', (_u, init) => { body = String(init?.body); return Promise.resolve(new Response('{}')) })
   await api.push(U, 'เตือนนัดพรุ่งนี้', 'k')
   assertEquals(JSON.parse(body).messages[0].quickReply.items.length, 7)
+})
+
+Deno.test('webhook: 8-digit staff code links and porter commands go to line_porter', async () => {
+  const { db, calls } = fakeDb({ line_link: 'เชื่อม LINE กับบัญชีพนักงานแล้ว', line_porter: { text: 'งานรอรับ', options: [{ label: 'รับ JOB-0001', data: 'a=pa&x=12' }] } })
+  const { line, replies } = fakeLine()
+  await handleEvent(msg('1234 5678'), db, line)
+  await handleEvent(msg('งานเปล'), db, line)
+  await handleEvent({ type: 'postback', replyToken: 'r', source: { type: 'user', userId: U }, postback: { data: 'a=ps&x=12&t=at_pickup' } }, db, line)
+  assertEquals(calls, [
+    ['line_link', { p_user: U, p_code: '12345678', p_display: 'คุณแม่' }],
+    ['line_porter', { p_user: U, p_args: { a: 'pl' } }],
+    ['line_porter', { p_user: U, p_args: { a: 'ps', x: '12', t: 'at_pickup' } }],
+  ])
+  assertEquals(replies[0][0].quickReply?.items.length, 1) // staff shortcut, not the patient menu
+  const items = replies[1][0].quickReply!.items
+  assertEquals(items[0].action, { type: 'postback', label: 'รับ JOB-0001', data: 'a=pa&x=12', displayText: 'รับ JOB-0001' })
+  assertEquals(items[1].action, { type: 'message', label: 'งานเปล', text: 'งานเปล' })
+})
+
+Deno.test('sender: staff outbox pushes job buttons with its own claim/mark', async () => {
+  const seen: string[] = []
+  let claimed = false
+  const db: Rpc = {
+    rpc(fn) {
+      seen.push(fn)
+      if (fn === 'staff_line_claim') {
+        const data = claimed ? [] : [{ id: 9, body: 'งานใหม่', recipients: [U], buttons: [{ label: 'รับงาน', data: 'a=pa&x=9' }] }]
+        claimed = true
+        return Promise.resolve({ data, error: null })
+      }
+      return Promise.resolve({ data: null, error: null })
+    },
+  }
+  let qr: unknown
+  const stats = await drain(db, { push: (_to, _t, _k, q) => { qr = q; return Promise.resolve({ result: 'ok' }) } }, undefined, STAFF_BOX)
+  assertEquals(stats.sent, 1)
+  assertEquals(seen, ['staff_line_claim', 'staff_line_mark'])
+  assertEquals((qr as { items: { action: { label: string } }[] }).items.map(i => i.action.label), ['รับงาน', 'งานเปล'])
 })

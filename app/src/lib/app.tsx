@@ -54,6 +54,7 @@ export function AppProvider({ staff, children }: { staff: Staff; children: React
   }, [])
 
   useEffect(() => {
+    if (staff.role === 'porter') return // porters see no clinical data (blocked by RLS anyway)
     void reloadRefs()
     void reloadQueue()
     // Realtime pushes every visit change (RLS limits it to this clinic);
@@ -63,7 +64,7 @@ export function AppProvider({ staff, children }: { staff: Staff; children: React
       .subscribe()
     const t = setInterval(() => void reloadQueue(), 30000)
     return () => { void supabase.removeChannel(ch); clearInterval(t) }
-  }, [reloadRefs, reloadQueue])
+  }, [reloadRefs, reloadQueue, staff.role])
 
   return (
     <AppCtx.Provider value={{ staff, can, drugs, groups, icd, policy, queue, queueErr, reloadQueue, reloadRefs }}>

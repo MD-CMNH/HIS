@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactElement } from 'react'
 import {
-  Banknote, Calendar, ClipboardList, FileText, HeartPulse, LogOut, MessageCircle, Monitor,
+  Accessibility, Banknote, Calendar, ClipboardList, FileText, HeartPulse, LogOut, MessageCircle, Monitor,
   Package, Pill, ShieldCheck, Stethoscope, Users, type LucideIcon,
 } from 'lucide-react'
 import type { Session } from '@supabase/supabase-js'
@@ -21,6 +21,7 @@ import Board from './pages/Board'
 import LineInbox from './pages/LineInbox'
 import Appointments from './pages/Appointments'
 import Finance from './pages/Finance'
+import Porter from './pages/Porter'
 
 interface Tab { id: string; label: string; icon: LucideIcon; roles: Role[]; count?: VisitStatus; el: () => ReactElement }
 
@@ -34,6 +35,7 @@ const TABS: Tab[] = [
   { id: 'billing', label: 'การเงิน', icon: Banknote, roles: ['cashier'], count: 'payment', el: () => <Billing /> },
   { id: 'finance', label: 'บัญชีการเงิน', icon: FileText, roles: ['cashier'], el: () => <Finance /> },
   { id: 'stock', label: 'คลังยา', icon: Package, roles: ['pharmacist', 'doctor', 'nurse'], el: () => <Stock /> },
+  { id: 'porter', label: 'เวรเปล', icon: Accessibility, roles: ['reception', 'nurse', 'doctor', 'porter'], el: () => <Porter /> },
   { id: 'line', label: 'LINE', icon: MessageCircle, roles: ['reception', 'nurse', 'doctor'], el: () => <LineInbox /> },
   { id: 'audit', label: 'Audit', icon: ShieldCheck, roles: [], el: () => <Audit /> },
   { id: 'board', label: 'จอเรียกคิว', icon: Monitor, roles: ['reception', 'nurse', 'doctor', 'pharmacist', 'cashier'], el: () => <Board /> },

@@ -1,5 +1,5 @@
 // Row shapes for the tables the app reads (from the live schema).
-export type Role = 'admin' | 'reception' | 'nurse' | 'doctor' | 'pharmacist' | 'cashier'
+export type Role = 'admin' | 'reception' | 'nurse' | 'doctor' | 'pharmacist' | 'cashier' | 'porter'
 export type VisitStatus = 'triage' | 'doctor' | 'pharmacy' | 'payment' | 'done' | 'cancelled'
 export type Channel = 'A' | 'K' | 'L' | 'T'
 

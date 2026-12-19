@@ -128,7 +128,8 @@ export function Receipt({ billId, copy, onClose, onChanged }: {
     <>
       <div className={'receipt' + (b.voided_at ? ' void' : '')}>
         <div className="rhead">
-          <h2>{clinic?.legal_name || clinic?.name}</h2>
+          <h2>{clinic?.name || clinic?.legal_name}</h2>
+          {clinic?.legal_name && clinic.legal_name !== clinic.name && <div><b>{clinic.legal_name}</b></div>}
           {clinic?.address && <div>{clinic.address}</div>}
           <div className="mut">
             {[clinic?.phone && 'โทร ' + clinic.phone, clinic?.license_no && 'ใบอนุญาตเลขที่ ' + clinic.license_no,

@@ -1,8 +1,11 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { supabase } from '../lib/supabase'
 import { useApp } from '../lib/app'
-import { age, bkkToday, cidOk, errMsg, RIGHTS_TH, thDay } from '../lib/util'
+import { age, bkkToday, cidOk, errMsg, RIGHTS_TH, STATUS_TH, thDateTime, thDay } from '../lib/util'
+
+const PRINT_KEY = 'his.counter.print'
 import { Msg, PatientBanner } from '../components/common'
+import { Barcode } from '../components/Barcode'
 import LineLinks from '../components/LineLinks'
 import { BookForm, MoveForm } from '../components/Booking'
 import type { Appointment, Patient, Visit } from '../lib/types'
@@ -14,26 +17,49 @@ export default function Patients() {
   const [sel, setSel] = useState<Patient | null>(null)
   const [mode, setMode] = useState<'view' | 'new'>('view')
   const [err, setErr] = useState('')
+  const [miss, setMiss] = useState('') // a valid ID number that matched nobody
+  const box = useRef<HTMLInputElement>(null)
+
+  // F2 anywhere: jump here and put the cursor in the search box
+  useEffect(() => {
+    const f = () => { box.current?.focus(); box.current?.select() }
+    addEventListener('his:find', f)
+    return () => removeEventListener('his:find', f)
+  }, [])
 
   const search = async (e?: FormEvent) => {
     e?.preventDefault()
     const s = q.trim().replace(/[%,()]/g, '')
+    setMiss('')
     if (!s) { setRows([]); return }
     const { data, error } = await supabase.from('patients').select('*')
       .or(`hn.eq.${s.padStart(6, '0')},cid.eq.${s},full_name.ilike.%${s}%,phone.eq.${s}`).limit(30)
-    if (error) setErr(errMsg(error)); else { setErr(''); setRows(data as Patient[]) }
+    if (error) { setErr(errMsg(error)); return }
+    const list = data as Patient[]
+    setErr(''); setRows(list)
+    // a scanned HN or ID card gives one exact match: open it straight away
+    if (list.length === 1) { setSel(list[0]); setMode('view') }
+    if (!list.length && /^\d{13}$/.test(s) && cidOk(s)) setMiss(s)
+    box.current?.select()
   }
 
   return (
     <div className="two">
       <div>
         <form onSubmit={search} className="row">
-          <label style={{ flex: 1 }}>ค้นหา HN / เลขบัตร / ชื่อ / โทร
-            <input value={q} onChange={e => setQ(e.target.value)} autoFocus />
+          <label style={{ flex: 1 }}>ค้นหา HN / เลขบัตร / ชื่อ / โทร <kbd>F2</kbd>
+            <input ref={box} value={q} onChange={e => setQ(e.target.value)} autoFocus
+              placeholder="พิมพ์ หรือสแกนบาร์โค้ด HN" />
           </label>
           <button className="pri" style={{ alignSelf: 'end' }}>ค้นหา</button>
         </form>
         <Msg err={err} />
+        {miss && can('reception', 'nurse', 'doctor') && (
+          <div className="alert" style={{ marginTop: 12 }}>
+            ไม่พบเลขบัตร {miss} ในระบบ
+            <button className="pri" style={{ marginLeft: 8 }} onClick={() => { setMode('new'); setSel(null) }}>ลงทะเบียนด้วยเลขนี้</button>
+          </div>
+        )}
         <div className="list" style={{ marginTop: 12 }}>
           {rows.map(p => (
             <button key={p.id} className="item" aria-current={sel?.id === p.id && mode === 'view'}
@@ -48,7 +74,7 @@ export default function Patients() {
           <button style={{ marginTop: 12, width: '100%' }} onClick={() => { setMode('new'); setSel(null) }}>+ ลงทะเบียนผู้ป่วยใหม่</button>}
       </div>
       <div>
-        {mode === 'new' && <Register onDone={p => { setSel(p); setMode('view'); setRows([p]) }} />}
+        {mode === 'new' && <Register key={miss} cid={miss} onDone={p => { setSel(p); setMode('view'); setRows([p]); setMiss('') }} />}
         {mode === 'view' && sel && <PatientDetail key={sel.id} p={sel} />}
         {mode === 'view' && !sel && <p className="mut">ค้นหาผู้ป่วยก่อนออกคิวหรือนัด เพื่อไม่ให้มีเวชระเบียนซ้ำ</p>}
       </div>
@@ -63,6 +89,14 @@ function PatientDetail({ p }: { p: Patient }) {
   const [moving, setMoving] = useState<string | null>(null)
   const [err, setErr] = useState('')
   const [ok, setOk] = useState('')
+  const [clinic, setClinic] = useState('')
+  const [autoPrint, setAutoPrint] = useState(() => localStorage.getItem(PRINT_KEY) === '1')
+  const busy = useRef(false)
+
+  useEffect(() => {
+    void supabase.from('clinics').select('name').limit(1).maybeSingle()
+      .then(({ data }) => setClinic((data as { name: string } | null)?.name ?? ''))
+  }, [])
 
   const loadAppts = useCallback(async () => {
     const { data } = await supabase.from('appointments').select('*').eq('patient_id', p.id)
@@ -71,11 +105,25 @@ function PatientDetail({ p }: { p: Patient }) {
   }, [p.id])
   useEffect(() => { void loadAppts() }, [loadAppts])
 
-  const issue = async () => {
+  const issue = useCallback(async () => {
+    if (busy.current) return
+    busy.current = true
     setErr(''); setOk('')
     const { data, error } = await supabase.rpc('open_visit', { p_patient: p.id, p_channel: 'A' })
-    if (error) setErr(errMsg(error)); else { setTicket(data as Visit); void loadAppts() }
-  }
+    busy.current = false
+    if (error) { setErr(errMsg(error)); return }
+    setTicket(data as Visit); void loadAppts()
+    if (localStorage.getItem(PRINT_KEY) === '1') setTimeout(() => window.print(), 300)
+  }, [p.id, loadAppts])
+
+  // F4: issue the walk-in queue for the patient on screen
+  const reception = can('reception')
+  useEffect(() => {
+    if (!reception) return
+    const f = (e: KeyboardEvent) => { if (e.key === 'F4') { e.preventDefault(); void issue() } }
+    addEventListener('keydown', f)
+    return () => removeEventListener('keydown', f)
+  }, [reception, issue])
 
   const cancelAppt = async (a: Appointment) => {
     const why = prompt('ยกเลิกนัดนี้? เหตุผล (ไม่บังคับ):', '')
@@ -90,17 +138,39 @@ function PatientDetail({ p }: { p: Patient }) {
   return (
     <>
       <PatientBanner patientId={p.id} context="registration" />
-      {can('reception') && (
+      {reception && (
         <div className="row">
-          <button className="pri" onClick={issue}>ออกคิว Walk-in</button>
+          <button className="pri" onClick={() => void issue()}>ออกคิว Walk-in <kbd>F4</kbd></button>
+          <label className="radio">
+            <input type="checkbox" checked={autoPrint}
+              onChange={e => { setAutoPrint(e.target.checked); localStorage.setItem(PRINT_KEY, e.target.checked ? '1' : '0') }} />
+            พิมพ์บัตรคิวทันที
+          </label>
         </div>
       )}
       {ticket && (
         <div className="ticket" style={{ marginTop: 12 }}>
           <span className="big">{ticket.queue_no}</span>
           <span>VN {ticket.vn}<br />ส่งไป{ticket.status === 'triage' ? 'จุดซักประวัติ' : 'ตามสถานะเดิม'}</span>
+          <button onClick={() => window.print()}>พิมพ์บัตรคิว</button>
         </div>
       )}
+      {ticket && <>
+        <style>{`@media print{@page{size:80mm auto;margin:3mm}
+          body *{visibility:hidden!important}
+          .kticket,.kticket *{visibility:visible!important}
+          .kticket{display:block!important;position:fixed;left:0;top:0;width:74mm}}`}</style>
+        <div className="kticket" aria-hidden="true">
+          {clinic && <div className="t-clinic">{clinic}</div>}
+          <div className="t-label">บัตรคิว</div>
+          <div className="t-no">{ticket.queue_no}</div>
+          <div className="t-where">{ticket.status === 'triage' ? 'จุดซักประวัติ' : STATUS_TH[ticket.status]}</div>
+          <Barcode value={p.hn} height={40} />
+          <div>HN {p.hn}</div>
+          <div className="t-at">{thDateTime(ticket.status_at)}</div>
+          <div className="t-foot">โปรดรอเรียกหมายเลขบนจอ</div>
+        </div>
+      </>}
       <Msg err={err} ok={ok} />
       <LineLinks patientId={p.id} />
 
@@ -129,9 +199,9 @@ function PatientDetail({ p }: { p: Patient }) {
 
 interface AllergyIn { agent: string; reaction: string }
 
-function Register({ onDone }: { onDone: (p: Patient) => void }) {
+function Register({ cid = '', onDone }: { cid?: string; onDone: (p: Patient) => void }) {
   const { drugs, groups } = useApp()
-  const [f, setF] = useState({ cid: '', full_name: '', dob: '', sex: 'F', phone: '', rights: 'cash', line_name: '', line_proxy: false })
+  const [f, setF] = useState({ cid, full_name: '', dob: '', sex: 'F', phone: '', rights: 'cash', line_name: '', line_proxy: false })
   const [status, setStatus] = useState<'' | 'none' | 'yes'>('')
   const [al, setAl] = useState<AllergyIn[]>([{ agent: '', reaction: '' }])
   const [err, setErr] = useState('')

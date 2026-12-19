@@ -73,6 +73,20 @@ function Shell() {
   // no page in the URL: open the role's own work list
   const cur = tabs.find(t => t.id === hash) ?? tabs.find(t => t.id === HOME[staff.role]) ?? tabs[0]
 
+  // F2 from any page: open patient search with the cursor in the box
+  const canFind = tabs.some(t => t.id === 'patients')
+  useEffect(() => {
+    if (!canFind) return
+    const f = (e: KeyboardEvent) => {
+      if (e.key !== 'F2') return
+      e.preventDefault()
+      if (location.hash === '#/patients') dispatchEvent(new Event('his:find'))
+      else location.hash = '/patients' // the page autofocuses its search box
+    }
+    addEventListener('keydown', f)
+    return () => removeEventListener('keydown', f)
+  }, [canFind])
+
   useEffect(() => {
     let last = Date.now()
     const bump = () => { last = Date.now() }

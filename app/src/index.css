@@ -287,3 +287,6 @@ button.big{width:100%;min-height:56px;font-size:18px;justify-content:center;disp
 .kticket .t-where{font-size:20px;font-weight:700}
 .kticket .t-at,.kticket .t-foot{font-size:12px;margin-top:4px}
 @media (max-height:820px){.k-pad button{min-height:80px}.k-field{font-size:44px}.k-main{gap:10px}}
+kbd{font:600 11px/1 Figtree,sans-serif;padding:2px 5px;border:1px solid currentColor;border-radius:4px;opacity:.7;margin-left:6px;vertical-align:1px}
+.kticket .barcode{display:block;margin:6px auto 2px;max-width:100%}
+@media (pointer:coarse){kbd{display:none}}

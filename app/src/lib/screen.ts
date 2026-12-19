@@ -43,3 +43,4 @@ export function useDisplayBoard(on: boolean): { rows: BoardRow[]; clinic: string
 
 export const SCREEN_KEY = 'his.screen'          // 'board' | 'kiosk' chosen on this device
 export const KIOSK_PRINT_KEY = 'his.kioskPrint' // '0' turns ticket printing off
+export const KIOSK_VOICE_KEY = 'his.kioskVoice' // '0' turns spoken guidance off

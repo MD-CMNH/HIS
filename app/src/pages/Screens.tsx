@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { IdCard, LogOut, Monitor } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useApp } from '../lib/app'
-import { KIOSK_PRINT_KEY, SCREEN_KEY, useDisplayBoard } from '../lib/screen'
+import { KIOSK_PRINT_KEY, KIOSK_VOICE_KEY, SCREEN_KEY, useDisplayBoard } from '../lib/screen'
 import Board from './Board'
 import Kiosk from './Kiosk'
 
@@ -14,6 +14,7 @@ export default function Screens() {
   const { staff } = useApp()
   const [mode, setMode] = useState(() => localStorage.getItem(SCREEN_KEY) ?? '')
   const [print, setPrint] = useState(() => localStorage.getItem(KIOSK_PRINT_KEY) !== '0')
+  const [voice, setVoice] = useState(() => localStorage.getItem(KIOSK_VOICE_KEY) !== '0')
   const board = useDisplayBoard(mode === 'board')
   const hold = useRef<number | undefined>(undefined)
   // the display account cannot read the clinics table; the board call names the clinic
@@ -25,6 +26,7 @@ export default function Screens() {
   const choose = (m: string) => { localStorage.setItem(SCREEN_KEY, m); setMode(m) }
   const menu = () => { localStorage.removeItem(SCREEN_KEY); setMode('') }
   const togglePrint = (on: boolean) => { localStorage.setItem(KIOSK_PRINT_KEY, on ? '1' : '0'); setPrint(on) }
+  const toggleVoice = (on: boolean) => { localStorage.setItem(KIOSK_VOICE_KEY, on ? '1' : '0'); setVoice(on) }
 
   if (mode === 'kiosk') return <Kiosk clinic={clinic} onHold={menu} />
   if (mode === 'board') {
@@ -57,6 +59,8 @@ export default function Screens() {
       </div>
       <label className="radio"><input type="checkbox" checked={print} onChange={e => togglePrint(e.target.checked)} />
         พิมพ์บัตรคิวที่ตู้ Kiosk (เครื่องพิมพ์ความร้อน 80 มม.)</label>
+      <label className="radio"><input type="checkbox" checked={voice} onChange={e => toggleVoice(e.target.checked)} />
+        เสียงแนะนำที่ตู้ Kiosk (บอกขั้นตอนและหมายเลขคิว)</label>
       <p className="mut">กลับมาหน้านี้ได้โดยกดค้างมุมซ้ายบนของจอ 3 วินาที</p>
       <button onClick={() => void supabase.auth.signOut()}><LogOut size={18} aria-hidden="true" /> ออกจากระบบ</button>
     </main>

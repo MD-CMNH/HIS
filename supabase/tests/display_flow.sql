@@ -120,5 +120,30 @@ select pg_temp.check((select count(*) from public.patients) > 0, 'reception stil
 select pg_temp.check((select count(*) from public.staff) > 1, 'reception still reads staff list');
 
 reset role;
+
+-- 5. kiosk "call staff" button
+set role authenticated;
+select pg_temp.as_user(6);
+create temp table call1 as select public.kiosk_call_staff() as r;
+select pg_temp.check((select (r ->> 'ok')::boolean from call1), 'kiosk can call staff');
+select pg_temp.check(public.kiosk_call_staff() ->> 'id' = (select r ->> 'id' from call1), 'pressing again reuses the open call');
+select pg_temp.check((select count(*) from public.kiosk_calls) = 0, 'kiosk device cannot read the call list');
+select pg_temp.as_user(7);
+select pg_temp.must_fail($$select public.kiosk_call_staff()$$, '%ไม่มีสิทธิ์%');
+select pg_temp.check((select count(*) from public.kiosk_calls) = 0, 'porter cannot read kiosk calls');
+select pg_temp.must_fail($$select public.kiosk_call_done(1)$$, '%ไม่มีสิทธิ์%');
+select pg_temp.as_user(9);
+select pg_temp.check(public.kiosk_call_staff() ->> 'id' <> (select r ->> 'id' from call1), 'other clinic kiosk gets its own call');
+select pg_temp.as_user(3);
+select pg_temp.check((select count(*) from public.kiosk_calls where done_at is null) = 1, 'nurse sees only own clinic open call');
+select pg_temp.check((select device from public.kiosk_calls) = 'จอหน้าห้องรอ', 'call names the device');
+select pg_temp.as_user(2);
+select public.kiosk_call_done((select (r ->> 'id')::bigint from call1));
+select pg_temp.check((select done_at is not null and done_by = '10000000-0000-4000-8000-000000000002'
+  from public.kiosk_calls), 'reception closes the call');
+select pg_temp.must_fail($$update public.kiosk_calls set done_at = null$$, '%permission denied%');
+select pg_temp.as_user(6);
+select pg_temp.check(public.kiosk_call_staff() ->> 'id' <> (select r ->> 'id' from call1), 'after closing, a new press opens a new call');
+reset role;
 rollback;
 \echo DISPLAY TESTS PASSED

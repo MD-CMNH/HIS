@@ -1,14 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Delete, IdCard, Printer } from 'lucide-react'
+import { BellRing, Delete, IdCard, Printer } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { cidOk, errMsg } from '../lib/util'
-import { KIOSK_PRINT_KEY, type KioskResult } from '../lib/screen'
+import { KIOSK_PRINT_KEY, KIOSK_VOICE_KEY, type KioskResult } from '../lib/screen'
+import { hush, say, spellQueue } from '../lib/speak'
 
 type Step = 'home' | 'cid' | 'year' | 'busy' | 'done' | 'error'
 
 const IDLE_S = 45   // clear a half-typed ID after this long untouched
 const DONE_S = 15   // result screen goes back to the start
 const ERR_S = 10
+const HELP_S = 10   // "staff are coming" message stays this long
+
+const HELP_OK = 'แจ้งเจ้าหน้าที่แล้ว กรุณารอสักครู่ เจ้าหน้าที่กำลังมาช่วย'
+const HELP_FAIL = 'แจ้งเจ้าหน้าที่ไม่สำเร็จ กรุณาติดต่อเคาน์เตอร์'
 
 const fmtCid = (c: string) => {
   const parts = [c.slice(0, 1), c.slice(1, 5), c.slice(5, 10), c.slice(10, 12), c.slice(12, 13)]
@@ -32,7 +37,10 @@ export default function Kiosk({ clinic, onHold }: { clinic?: string; onHold?: ()
   const [msg, setMsg] = useState('')
   const [left, setLeft] = useState(0)
   const touched = useRef(Date.now())
+  const [help, setHelp] = useState('')
   const print = localStorage.getItem(KIOSK_PRINT_KEY) !== '0'
+  const voice = localStorage.getItem(KIOSK_VOICE_KEY) !== '0'
+  const speak = useCallback((t: string) => { if (voice) say(t) }, [voice])
 
   const reset = useCallback(() => { setStep('home'); setCid(''); setYear(''); setRes(null); setMsg('') }, [])
   const bump = () => { touched.current = Date.now() }
@@ -41,10 +49,11 @@ export default function Kiosk({ clinic, onHold }: { clinic?: string; onHold?: ()
     setStep('busy')
     const { data, error } = await supabase.rpc('kiosk_checkin', { p_cid: c, p_birth_year_be: Number(y) })
     setCid(''); setYear('')
-    if (error) { setMsg('ระบบขัดข้อง กรุณาติดต่อเคาน์เตอร์ (' + errMsg(error) + ')'); setStep('error'); return }
+    // set the countdown with the step, so the button never shows "(0)"
+    if (error) { setMsg('ระบบขัดข้อง กรุณาติดต่อเคาน์เตอร์ (' + errMsg(error) + ')'); setLeft(ERR_S); setStep('error'); return }
     const r = data as KioskResult
-    if (!r.ok) { setMsg(REASON[r.reason ?? ''] ?? REASON.not_found); setStep('error'); return }
-    setRes(r); setStep('done')
+    if (!r.ok) { setMsg(REASON[r.reason ?? ''] ?? REASON.not_found); setLeft(ERR_S); setStep('error'); return }
+    setRes(r); setLeft(DONE_S); setStep('done')
   }, [])
 
   const press = useCallback((k: string) => {
@@ -91,6 +100,32 @@ export default function Kiosk({ clinic, onHold }: { clinic?: string; onHold?: ()
     }
   }, [step, reset])
 
+  // spoken guidance for each screen (after the patient has touched the
+  // kiosk; browsers do not allow speech before a first tap)
+  useEffect(() => {
+    if (step === 'home' || step === 'busy') { hush(); return }
+    if (step === 'cid') speak('กรุณากรอกเลขบัตรประชาชน สิบสามหลัก หรือเสียบบัตรที่เครื่องอ่าน')
+    else if (step === 'year') speak('กรุณากรอกปีเกิด เป็นปี พุทธศักราช แล้วกด รับบัตรคิว')
+    else if (step === 'error') speak(msg)
+    else if (step === 'done' && res?.queue_no) {
+      const lead = res.existing ? 'คุณมีคิววันนี้แล้ว' : res.appointment ? 'เช็คอินนัดเรียบร้อย' : 'รับบัตรคิวเรียบร้อย'
+      speak(`${lead} หมายเลข ${spellQueue(res.queue_no)} เชิญรอที่ ${res.station ?? ''}${print ? ' กรุณารับบัตรคิวด้านล่าง' : ''}`)
+    }
+  }, [step, msg, res, print, speak])
+
+  const callStaff = async () => {
+    bump()
+    const { data, error } = await supabase.rpc('kiosk_call_staff')
+    const ok = !error && (data as { ok?: boolean } | null)?.ok
+    setHelp(ok ? HELP_OK : HELP_FAIL)
+    speak(ok ? HELP_OK : HELP_FAIL)
+  }
+  useEffect(() => {
+    if (!help) return
+    const t = setTimeout(() => setHelp(''), HELP_S * 1000)
+    return () => clearTimeout(t)
+  }, [help])
+
   useEffect(() => {
     if (step === 'done' && print) { const t = setTimeout(() => window.print(), 300); return () => clearTimeout(t) }
   }, [step, print])
@@ -121,8 +156,17 @@ export default function Kiosk({ clinic, onHold }: { clinic?: string; onHold?: ()
       {corner}
       <header className="k-head">
         <b>{clinic || res?.clinic || 'คลินิก'}</b>
-        <span>ตู้รับบัตรคิวอัตโนมัติ</span>
+        <button className="k-help" onClick={() => void callStaff()}>
+          <BellRing size="1.2em" aria-hidden="true" /> เรียกเจ้าหน้าที่
+        </button>
       </header>
+      {help && (
+        <div className="k-helpmsg" role="status" onClick={() => setHelp('')}>
+          <BellRing size={64} aria-hidden="true" />
+          <p>{help}</p>
+          <button className="pri k-start">ตกลง</button>
+        </div>
+      )}
 
       {step === 'home' && (
         <section className="k-main">

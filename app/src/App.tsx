@@ -25,6 +25,7 @@ import Porter from './pages/Porter'
 import Kiosk from './pages/Kiosk'
 import KioskSetup from './pages/KioskSetup'
 import Screens from './pages/Screens'
+import KioskCalls from './components/KioskCalls'
 
 interface Tab { id: string; label: string; icon: LucideIcon; roles: Role[]; group: Group; count?: VisitStatus; el: () => ReactElement }
 type Group = 'care' | 'support' | 'screens' | 'admin'
@@ -139,6 +140,7 @@ function Shell() {
       <main className="shell">
         <h1 className="pagetitle">{cur.label}</h1>
         {queueErr && <div className="alert hard">โหลดคิวไม่ได้: {queueErr}</div>}
+        {can('reception', 'nurse') && <KioskCalls />}
         {cur.el()}
       </main>
     </div>

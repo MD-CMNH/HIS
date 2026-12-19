@@ -2,7 +2,7 @@
 -- Do not load this into a database that holds real patients.
 
 insert into public.clinics (id, name, consult_fee)
-values ('00000000-0000-4000-8000-000000000001', 'คลินิกตัวอย่าง', 150);
+values ('00000000-0000-4000-8000-000000000001', 'Chiangmai Masterpeace Neuro Clinic', 150);
 
 insert into public.queue_policy (clinic_id) values ('00000000-0000-4000-8000-000000000001');
 

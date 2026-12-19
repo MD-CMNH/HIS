@@ -56,7 +56,7 @@ select pg_temp.check((select count(*) from public.visits where true) = 0
   and not exists (select 1 from public.staff where role <> 'display'), 'display sees no other staff');
 
 -- 2. board: numbers only, own clinic
-select pg_temp.check(public.display_board() ->> 'clinic' = 'คลินิกตัวอย่าง', 'board shows clinic name');
+select pg_temp.check(public.display_board() ->> 'clinic' = 'Chiangmai Masterpeace Neuro Clinic', 'board shows clinic name');
 select pg_temp.check(exists (select 1 from jsonb_array_elements(public.display_board() -> 'rows') r
                              where r ->> 'queue_no' = (select queue_no from opened)), 'board lists the open visit');
 select pg_temp.check(not exists (select 1 from jsonb_array_elements(public.display_board() -> 'rows') r, jsonb_object_keys(r) k

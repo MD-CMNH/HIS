@@ -18,6 +18,7 @@ export interface Order {
 export interface PtSession {
   id: number; order_id: string; patient_id: string; visit_id: string | null; session_no: number; at: string; by: string
   pain_before: number | null; pain_after: number | null; minutes: number | null; treatment: string; note: string | null
+  charge_id: number | null
 }
 
 export const DEPT_TH: Record<Dept, string> = { physio: 'กายภาพบำบัด', xray: 'เอกซเรย์' }

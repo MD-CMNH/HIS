@@ -169,6 +169,7 @@ select pg_temp.check((select count(*) from public.line_messages where patient_id
 select pg_temp.as_user(6);
 create temp table t_b4 as select * from public.pay_visit((select id from t_v4), '[{"method":"cash","amount":159}]');
 select pg_temp.check((select status from public.visits where id=(select id from t_v4)) = 'pharmacy', 'paid: on to the pharmacy');
+select pg_temp.must_fail(format($$insert into public.visit_charges (visit_id, service_id) select %L, id from public.services where code='CERT'$$, (select id from t_v4)), '%ออกใบเสร็จแล้ว%');
 select pg_temp.check((select count(*) from public.line_messages where patient_id='00000000-0000-4000-8000-000000000104' and body like '%ชำระเงินเรียบร้อย กรุณารอรับยา%') = 1, 'LINE: paid, wait for medicine');
 select pg_temp.must_fail(format($$update public.visits set status='doctor' where id=%L$$, (select id from t_v4)), '%ไม่อนุญาต%');
 select public.void_bill((select id from t_b4), 'แพทย์ขอเปลี่ยนยา');

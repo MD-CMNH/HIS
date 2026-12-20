@@ -105,9 +105,14 @@ select pg_temp.must_fail($$select public.report_xray((select id from xr), 'norma
 select (public.record_pt_session((select id from pt), 7, 5, 45, 'Gait training 20 min, balance 15 min', null)).session_no;
 select pg_temp.check((select status from public.service_orders where id = (select id from pt)) = 'in_progress', 'course in progress');
 select pg_temp.check((select visit_id from public.pt_sessions limit 1) = (select id from v1), 'session linked to today''s visit');
+select pg_temp.check((select count(*) from public.visit_charges x join public.services s on s.id = x.service_id
+  where x.visit_id = (select id from v1) and s.code = 'PT') = 1
+  and (select charge_id from public.pt_sessions limit 1) is not null, 'session puts the PT fee on the visit');
 select public.record_pt_session((select id from pt), 6, 4, 45, 'same', 'ดีขึ้น');
 select public.record_pt_session((select id from pt), 4, 2, 40, 'same', null);
 select pg_temp.check((select status from public.service_orders where id = (select id from pt)) = 'done', 'course done after 3 sessions');
+select pg_temp.check((select sum(x.qty) from public.visit_charges x join public.services s on s.id = x.service_id
+  where x.visit_id = (select id from v1) and s.code = 'PT') = 3, 'one PT fee per session');
 select pg_temp.must_fail($$select public.record_pt_session((select id from pt), 3, 2, 30, 'extra', null)$$, '%ปิดแล้ว%');
 select pg_temp.must_fail($$select public.record_pt_session((select id from pt), 11, 2, 30, 'x', null)$$, '%ปิดแล้ว%');
 -- physio adds a charge for its own work

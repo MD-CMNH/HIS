@@ -105,17 +105,21 @@ function OrderHead({ o }: { o: Order }) {
   )
 }
 
-/** today's open visit of the patient (for billing), from the live queue */
+/** today's visit of the patient that is not paid yet (fees can still go on it) */
 function useOpenVisit(patientId: string) {
   const { queue } = useApp()
-  return queue.find(q => q.patient_id === patientId && q.status !== 'done' && q.status !== 'cancelled') ?? null
+  return queue.find(q => q.patient_id === patientId && ['triage', 'doctor', 'payment'].includes(q.status)) ?? null
 }
 
-function Billing({ patientId }: { patientId: string }) {
+function Billing({ patientId, n = 0 }: { patientId: string; n?: number }) {
+  const { queue } = useApp()
   const v = useOpenVisit(patientId)
+  const paid = queue.some(q => q.patient_id === patientId && (q.status === 'pharmacy' || q.status === 'done'))
   return v
-    ? <Charges visitId={v.id} title={`ค่าบริการ (คิว ${v.queue_no} วันนี้)`} />
-    : <p className="alert">ผู้ป่วยยังไม่มีคิววันนี้ — ให้เวชระเบียนออกคิวก่อน ค่าบริการจึงจะไปถึงการเงิน</p>
+    ? <Charges key={n} visitId={v.id} title={`ค่าบริการ (คิว ${v.queue_no} วันนี้)`} />
+    : <p className="alert">{paid
+        ? 'คิววันนี้ชำระเงินแล้ว — ค่าบริการที่ทำหลังชำระ ต้องให้การเงินยกเลิกใบเสร็จแล้วออกใหม่'
+        : 'ผู้ป่วยยังไม่มีคิววันนี้ — ให้เวชระเบียนออกคิวก่อน ค่าบริการจึงจะไปถึงการเงิน'}</p>
 }
 
 function useActions(o: Order, onDone: (m: string) => void) {
@@ -140,6 +144,7 @@ function Physio({ o, onDone }: { o: Order; onDone: (m: string) => void }) {
   const [names, setNames] = useState<Record<string, string>>({})
   const [f, setF] = useState({ before: '', after: '', minutes: '30', treatment: '', note: '' })
   const [busy, setBusy] = useState(false)
+  const [bill, setBill] = useState(0)
   const { err, setErr, cancel, close } = useActions(o, onDone)
   const active = o.status === 'ordered' || o.status === 'in_progress'
 
@@ -168,10 +173,11 @@ function Physio({ o, onDone }: { o: Order; onDone: (m: string) => void }) {
     })
     setBusy(false)
     if (error) { setErr(errMsg(error)); return }
-    const n = (data as PtSession).session_no
+    const s = data as PtSession, n = s.session_no
     setF(x => ({ ...x, before: '', after: '', note: '' }))
-    void load()
-    onDone(n >= o.sessions ? `บันทึกครั้งที่ ${n} แล้ว ครบคอร์ส` : `บันทึกครั้งที่ ${n}/${o.sessions} แล้ว`)
+    void load(); setBill(b => b + 1)
+    onDone((n >= o.sessions ? `บันทึกครั้งที่ ${n} แล้ว ครบคอร์ส` : `บันทึกครั้งที่ ${n}/${o.sessions} แล้ว`)
+      + (s.charge_id ? ' · คิดค่ากายภาพในบิลวันนี้แล้ว' : ' · ไม่ได้คิดค่ากายภาพ (ไม่มีคิววันนี้ที่ยังไม่ชำระ)'))
   }
 
   return (
@@ -200,7 +206,7 @@ function Physio({ o, onDone }: { o: Order; onDone: (m: string) => void }) {
         </form>
       )}
       <Msg err={err} />
-      <Billing patientId={o.patient_id} />
+      <Billing patientId={o.patient_id} n={bill} />
     </>
   )
 }

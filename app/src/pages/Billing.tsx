@@ -4,6 +4,7 @@ import { useApp } from '../lib/app'
 import { baht, bkkToday, CAT_TH, dayStart, errMsg, num, PAYER_KIND_TH, thDate, thTime } from '../lib/util'
 import { Msg, PatientBanner, usePicked, VisitList } from '../components/common'
 import { Charges } from '../components/Charges'
+import { DEPT_TH, type Order } from '../components/Orders'
 import { newRow, PaymentRows, Receipt, rowsJson, rowsTotal, type PayRow } from '../components/Receipt'
 import type { Bill, Payer, Preview, QueueRow, ShiftSummary } from '../lib/types'
 
@@ -144,6 +145,21 @@ function Pay({ t, onPaid, onOpen }: { t: Target; onPaid: (id: string) => void; o
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const [k, setK] = useState(0)
+  const [pending, setPending] = useState<Order[]>([])
+
+  // physio / X-ray ordered but not done today: their fee is not on the bill yet
+  useEffect(() => {
+    void (async () => {
+      const o = await supabase.from('service_orders').select('*').eq('patient_id', t.patient_id).in('status', ['ordered', 'in_progress'])
+      const rows = (o.data ?? []) as Order[]
+      const ids = rows.filter(x => x.dept === 'physio').map(x => x.id)
+      const s = ids.length
+        ? await supabase.from('pt_sessions').select('order_id').in('order_id', ids).gte('at', dayStart(bkkToday()))
+        : { data: [] }
+      const doneToday = new Set(((s.data ?? []) as { order_id: string }[]).map(x => x.order_id))
+      setPending(rows.filter(x => !doneToday.has(x.id)))
+    })()
+  }, [t.patient_id])
 
   useEffect(() => {
     void supabase.from('payers').select('*').eq('active', true).order('kind').order('name').then(({ data }) => setPayers((data ?? []) as Payer[]))
@@ -186,6 +202,12 @@ function Pay({ t, onPaid, onOpen }: { t: Target; onPaid: (id: string) => void; o
     <>
       <PatientBanner patientId={t.patient_id} context="billing" visit={t.row} />
       {t.visit_date !== bkkToday() && <div className="alert soft">visit วันที่ {thDate(t.visit_date)}</div>}
+      {pending.length > 0 && t.visit_date === bkkToday() && (
+        <div className="alert soft">
+          <b>ผู้ป่วยยังมีคำสั่งที่ยังไม่ได้ทำวันนี้: {pending.map(x => `${DEPT_TH[x.dept]} (${x.item})`).join(', ')}</b>
+          ถ้าจะทำวันนี้ ให้ไปทำก่อนแล้วค่อยชำระเงิน ค่าบริการจะเข้าบิลเอง (ออกใบเสร็จแล้วเพิ่มค่าบริการไม่ได้)
+        </div>
+      )}
       {pv.outstanding.length > 0 && (
         <div className="alert soft">
           <b>มียอดค้างชำระเดิม {baht(pv.outstanding.reduce((s, o) => s + num(o.balance), 0))} บาท</b>

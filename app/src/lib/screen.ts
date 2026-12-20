@@ -20,8 +20,9 @@ export interface KioskResult {
 
 // Display devices cannot read visits (RLS), so they poll display_board()
 // which returns queue numbers only.
-export function useDisplayBoard(on: boolean): { rows: BoardRow[]; clinic: string; err: string } {
+export function useDisplayBoard(on: boolean): { rows: BoardRow[]; clinic: string; mins: Record<string, number>; err: string } {
   const [rows, setRows] = useState<BoardRow[]>([])
+  const [mins, setMins] = useState<Record<string, number>>({})
   const [clinic, setClinic] = useState('')
   const [err, setErr] = useState('')
   useEffect(() => {
@@ -31,14 +32,14 @@ export function useDisplayBoard(on: boolean): { rows: BoardRow[]; clinic: string
       const { data, error } = await supabase.rpc('display_board')
       if (!live) return
       if (error) { setErr(errMsg(error)); return }
-      const d = data as { clinic: string; rows: BoardRow[] }
-      setRows(d.rows); setClinic(d.clinic); setErr('')
+      const d = data as { clinic: string; rows: BoardRow[]; mins?: Record<string, number> }
+      setRows(d.rows); setClinic(d.clinic); setMins(d.mins ?? {}); setErr('')
     }
     void load()
     const t = setInterval(() => void load(), 3000)
     return () => { live = false; clearInterval(t) }
   }, [on])
-  return { rows, clinic, err }
+  return { rows, clinic, mins, err }
 }
 
 export const SCREEN_KEY = 'his.screen'          // 'board' | 'kiosk' chosen on this device

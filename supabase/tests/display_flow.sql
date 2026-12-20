@@ -70,6 +70,20 @@ select pg_temp.must_fail($$select public.display_board()$$, '%ไม่มีส
 select pg_temp.as_user(3);
 select pg_temp.check(jsonb_array_length(public.display_board() -> 'rows') >= 1, 'nurse may open the board');
 
+-- 2b. wait estimate per station
+select pg_temp.check((public.display_board() -> 'mins' ->> 'triage')::int = 5 and (public.board_minutes() ->> 'doctor')::int = 12,
+                     'no history yet: default minutes per patient');
+reset role;
+insert into public.visit_status_log (clinic_id, visit_id, status, at)
+select v.clinic_id, v.id, s.status::public.visit_status, now() - make_interval(mins => s.ago)
+  from (select id, clinic_id from public.visits where id = (select id from opened)) v,
+       (values ('triage', 60), ('doctor', 56), ('triage', 55), ('doctor', 48), ('triage', 47), ('doctor', 35)) s(status, ago);
+set role authenticated; select pg_temp.as_user(3);
+select pg_temp.check((public.board_minutes() ->> 'triage')::int = 8, 'estimate from today''s log: (4 + 7 + 12) / 3 = 8 minutes');
+select pg_temp.as_user(7);
+select pg_temp.must_fail($$select public.board_minutes()$$, '%ไม่มีสิทธิ์%');
+select pg_temp.as_user(3);
+
 -- 3. kiosk check-in
 select pg_temp.as_user(3);
 select pg_temp.must_fail($$select public.kiosk_checkin('3500100567894', 2523)$$, '%ไม่มีสิทธิ์ออกคิว%');

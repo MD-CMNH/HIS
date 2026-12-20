@@ -36,7 +36,7 @@ export default function Screens() {
           onPointerDown={() => { hold.current = window.setTimeout(menu, 3000) }}
           onPointerUp={() => clearTimeout(hold.current)} onPointerLeave={() => clearTimeout(hold.current)} />
         {board.err && <div className="alert hard" style={{ margin: 0 }}>เชื่อมต่อไม่ได้: {board.err} (ระบบจะลองใหม่เอง)</div>}
-        <Board full rows={board.rows} title={board.clinic} />
+        <Board full rows={board.rows} title={board.clinic} mins={board.mins} />
       </>
     )
   }

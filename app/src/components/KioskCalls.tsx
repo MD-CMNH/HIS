@@ -2,27 +2,12 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { BellRing } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { errMsg, minsSince } from '../lib/util'
+import { chime } from '../lib/speak'
 
 interface Call { id: number; device: string; called_at: string }
 
 const WINDOW_MIN = 30 // older unanswered calls are no longer shown
 
-// Two short tones, so a call is noticed at a busy counter.
-function chime() {
-  try {
-    const ctx = new AudioContext()
-    ;[0, 0.22].forEach((at, i) => {
-      const o = ctx.createOscillator(), g = ctx.createGain()
-      o.frequency.value = i ? 660 : 880
-      g.gain.setValueAtTime(0.0001, ctx.currentTime + at)
-      g.gain.exponentialRampToValueAtTime(0.3, ctx.currentTime + at + 0.02)
-      g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + at + 0.2)
-      o.connect(g).connect(ctx.destination)
-      o.start(ctx.currentTime + at); o.stop(ctx.currentTime + at + 0.22)
-    })
-    setTimeout(() => void ctx.close(), 800)
-  } catch { /* no audio device */ }
-}
 
 /** Banner for front-desk staff when a kiosk patient presses "call staff". */
 export default function KioskCalls() {

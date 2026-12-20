@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase'
 import { useApp } from '../lib/app'
 import { errMsg, FREQ_PER_DAY, FREQ_TH, MEAL_TH, rxLabel } from '../lib/util'
 import { CallButton, Msg, PatientBanner, usePicked, VisitList } from '../components/common'
+import PatientRecord from '../components/PatientRecord'
 import { BookForm } from '../components/Booking'
 import { Charges } from '../components/Charges'
 import type { Alert, QueueRow, Rx } from '../lib/types'
@@ -73,6 +74,10 @@ function ExamForm({ v, onDone }: { v: QueueRow; onDone: (m: string) => void }) {
       <div className="panel vit" style={{ marginTop: 12 }}>
         <b>CC:</b> {v.chief_complaint} · BP {v.sys}/{v.dia} · P {v.pulse} · T {v.temp} · RR {v.rr ?? '-'} · SpO₂ {v.spo2}% · BW {v.weight ?? '-'} กก.
       </div>
+      <details className="panel hist">
+        <summary>ประวัติการรักษาย้อนหลัง และเอกสาร</summary>
+        <PatientRecord patientId={v.patient_id} currentVisitId={v.id} />
+      </details>
 
       <h3 style={{ marginTop: 16 }}>บันทึกการตรวจ (SOAP)</h3>
       <div className="half">

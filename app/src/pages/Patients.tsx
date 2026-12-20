@@ -7,6 +7,7 @@ const PRINT_KEY = 'his.counter.print'
 import { Msg, PatientBanner } from '../components/common'
 import { Barcode } from '../components/Barcode'
 import LineLinks from '../components/LineLinks'
+import PatientRecord from '../components/PatientRecord'
 import { BookForm, MoveForm } from '../components/Booking'
 import type { Appointment, Patient, Visit } from '../lib/types'
 
@@ -172,6 +173,7 @@ function PatientDetail({ p }: { p: Patient }) {
         </div>
       </>}
       <Msg err={err} ok={ok} />
+      <PatientRecord patientId={p.id} />
       <LineLinks patientId={p.id} />
 
       <h3 style={{ marginTop: 20 }}>นัดหมายที่รออยู่</h3>

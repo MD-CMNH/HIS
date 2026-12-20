@@ -164,6 +164,13 @@ function Pay({ t, onPaid, onOpen }: { t: Target; onPaid: (id: string) => void; o
   const short = Math.round((toPay - got) * 100) / 100
   const cashShort = rows.some(r => r.method === 'cash' && r.tendered && Number(r.tendered) < (Number(r.amount) || 0))
 
+  const hasDrug = pv.lines.some(l => l.category === 'drug')
+  const backToDoctor = async () => {
+    if (!confirm(`ส่ง ${t.queue_no} กลับให้แพทย์แก้ไข (เช่น เปลี่ยนยา)?`)) return
+    const { error } = await supabase.from('visits').update({ status: 'doctor' }).eq('id', t.id)
+    if (error) setErr(errMsg(error))
+  }
+
   const pay = async () => {
     setBusy(true); setErr('')
     const { data, error } = await supabase.rpc('pay_visit', {
@@ -244,10 +251,14 @@ function Pay({ t, onPaid, onOpen }: { t: Target; onPaid: (id: string) => void; o
         </div>
       )}
       <Msg err={err} />
-      <button className="pri" style={{ marginTop: 12 }} onClick={() => void pay()}
-        disabled={busy || short < 0 || cashShort || (d > 0 && reason.trim().length < 3) || (short > 0 && debtNote.trim().length < 3)}>
-        {toPay > 0 ? `รับชำระ ${baht(got)} บาท และออกใบเสร็จ` : 'ออกใบเสร็จ (ไม่มียอดชำระ)'}
-      </button>
+      {hasDrug && <p className="mut" style={{ marginTop: 12 }}>มีรายการยา — ออกใบเสร็จแล้วระบบส่งผู้ป่วยไปรับยาที่ห้องยา</p>}
+      <div className="row" style={{ marginTop: 12 }}>
+        <button className="pri" onClick={() => void pay()}
+          disabled={busy || short < 0 || cashShort || (d > 0 && reason.trim().length < 3) || (short > 0 && debtNote.trim().length < 3)}>
+          {toPay > 0 ? `รับชำระ ${baht(got)} บาท และออกใบเสร็จ` : 'ออกใบเสร็จ (ไม่มียอดชำระ)'}
+        </button>
+        {t.row && <button type="button" disabled={busy} onClick={() => void backToDoctor()}>ส่งกลับแพทย์</button>}
+      </div>
     </>
   )
 }

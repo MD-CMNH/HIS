@@ -6,17 +6,39 @@ import { CallButton, Msg, PatientBanner, usePicked, VisitList } from '../compone
 import type { Lot, QueueRow, Rx } from '../lib/types'
 
 export default function Pharmacy() {
-  const { v, pick } = usePicked('pharmacy')
+  const { v, pick, clear } = usePicked('pharmacy')
+  const { queue } = useApp()
   const [done, setDone] = useState('')
+  const [prep, setPrep] = useState<QueueRow | null>(null)
+  // at the cashier now: the pharmacy can prepare the medicine meanwhile
+  const paying = queue.filter(q => q.status === 'payment')
+  const cur = prep && paying.some(q => q.id === prep.id) ? prep : null
   return (
     <div className="two">
-      <div><h2>รอรับยา</h2><VisitList status="pharmacy" selected={v?.id ?? null} onSelect={r => { pick(r); setDone('') }} /></div>
-      <div>{v ? <Dispense key={v.id} v={v} onDone={setDone} /> : done ? <Msg ok={done} /> : <p className="mut">เลือกผู้ป่วยจากรายการ</p>}</div>
+      <div>
+        <h2>ชำระแล้ว รอรับยา</h2>
+        <VisitList status="pharmacy" selected={v?.id ?? null} onSelect={r => { pick(r); setPrep(null); setDone('') }} />
+        {paying.length > 0 && <>
+          <h3 style={{ marginTop: 16 }}>กำลังชำระเงิน · เตรียมยาไว้ก่อนได้</h3>
+          <div className="list">
+            {paying.map(q => (
+              <button key={q.id} className="item" aria-current={cur?.id === q.id} onClick={() => { setPrep(q); clear(); setDone('') }}>
+                <span className="q" style={{ fontSize: 15 }}>{q.queue_no}</span>
+                <span><b>{q.full_name}</b></span>
+                <span className="mut">HN {q.hn} · ยังไม่ได้ชำระเงิน</span>
+              </button>
+            ))}
+          </div>
+        </>}
+      </div>
+      <div>{v ? <Dispense key={v.id} v={v} onDone={setDone} />
+        : cur ? <Dispense key={cur.id} v={cur} prepOnly onDone={setDone} />
+        : done ? <Msg ok={done} /> : <p className="mut">เลือกผู้ป่วยจากรายการ</p>}</div>
     </div>
   )
 }
 
-function Dispense({ v, onDone }: { v: QueueRow; onDone: (m: string) => void }) {
+function Dispense({ v, onDone, prepOnly }: { v: QueueRow; onDone: (m: string) => void; prepOnly?: boolean }) {
   const { drugs } = useApp()
   const [rx, setRx] = useState<Rx[]>([])
   const [lots, setLots] = useState<Lot[]>([])
@@ -44,19 +66,15 @@ function Dispense({ v, onDone }: { v: QueueRow; onDone: (m: string) => void }) {
     setBusy(false)
     if (error) setErr(errMsg(error))
     else if (data === false) setErr('HN หรือปีเกิดไม่ตรงกับผู้ป่วยคิวนี้ ยังไม่ได้จ่ายยา ระบบบันทึกเป็นเหตุการณ์เกือบพลาด (near miss) แล้ว ตรวจสอบตัวผู้ป่วยอีกครั้ง')
-    else onDone(`จ่ายยา ${v.queue_no} แล้ว ตัดสต๊อกตามล็อตที่หมดอายุก่อน ส่งชำระเงินแล้ว`)
-  }
-
-  const backToDoctor = async () => {
-    if (!confirm('ส่งกลับให้แพทย์แก้ใบสั่งยา?')) return
-    const { error } = await supabase.from('visits').update({ status: 'doctor' }).eq('id', v.id)
-    if (error) setErr(errMsg(error)); else onDone(`ส่ง ${v.queue_no} กลับแพทย์แล้ว`)
+    else onDone(`จ่ายยา ${v.queue_no} แล้ว ตัดสต๊อกตามล็อตที่หมดอายุก่อน ปิดคิวแล้ว`)
   }
 
   return (
     <>
       <PatientBanner patientId={v.patient_id} context="pharmacy" visit={v} />
-      <CallButton v={v} />
+      {prepOnly
+        ? <div className="alert soft" style={{ marginTop: 12 }}>ผู้ป่วยยังไม่ได้ชำระเงิน — จัดยาและพิมพ์ฉลากไว้ก่อนได้ ส่งมอบยาได้หลังชำระเงิน</div>
+        : <CallButton v={v} />}
       <div className="scroll" style={{ marginTop: 12 }}><table>
         <thead><tr><th>ยา</th><th>วิธีใช้</th><th className="num">จ่าย</th><th className="num">คงคลัง</th><th>ล็อตที่จะตัด</th></tr></thead>
         <tbody>{rx.map(r => {
@@ -88,7 +106,7 @@ function Dispense({ v, onDone }: { v: QueueRow; onDone: (m: string) => void }) {
         })}
       </div>
 
-      <form onSubmit={submit} className="panel" style={{ marginTop: 16 }}>
+      {!prepOnly && <form onSubmit={submit} className="panel" style={{ marginTop: 16 }}>
         <b>ยืนยันตัวผู้ป่วย 2 อย่างก่อนส่งมอบยา</b>
         <p className="mut">ถามผู้ป่วยหรือดูบัตร ห้ามอ่านจากหน้าจอให้ผู้ป่วยฟัง</p>
         <div className="g">
@@ -98,9 +116,9 @@ function Dispense({ v, onDone }: { v: QueueRow; onDone: (m: string) => void }) {
         <Msg err={err} />
         <div className="row" style={{ marginTop: 8 }}>
           <button className="pri" disabled={busy || by.length !== 4}>ยืนยันและจ่ายยา</button>
-          <button type="button" onClick={backToDoctor}>ส่งกลับแพทย์</button>
         </div>
-      </form>
+        <p className="mut" style={{ marginTop: 8 }}>ถ้าต้องเปลี่ยนยา: ให้การเงินยกเลิกใบเสร็จ แล้วกด "ส่งกลับแพทย์" ที่หน้าการเงิน</p>
+      </form>}
     </>
   )
 }

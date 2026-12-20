@@ -5,7 +5,7 @@ import { bkkToday, CHANNEL_TH, errMsg, minsSince, STATUS_TH } from '../lib/util'
 import { Esi, Msg } from '../components/common'
 import type { Appointment, VisitStatus } from '../lib/types'
 
-const COLS: VisitStatus[] = ['triage', 'doctor', 'pharmacy', 'payment', 'done']
+const COLS: VisitStatus[] = ['triage', 'doctor', 'payment', 'pharmacy', 'done']
 
 type ApptRow = Appointment & { patients: { hn: string; full_name: string } | null }
 

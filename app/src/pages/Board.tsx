@@ -3,7 +3,7 @@ import { useApp } from '../lib/app'
 import { STATION_TH } from '../lib/util'
 import type { BoardRow } from '../lib/screen'
 
-const STATIONS = ['triage', 'doctor', 'pharmacy', 'payment'] as const
+const STATIONS = ['triage', 'doctor', 'payment', 'pharmacy'] as const
 
 // Waiting-room display. Shows queue numbers only (no names) for privacy,
 // and can announce each call in Thai through the browser's speech engine.

@@ -70,8 +70,22 @@ insert into public.prescriptions (visit_id, drug_id, dose, freq, days, meal, qty
  select (select id from t_v), id, 1, 'PRN', 3, 'any', 9 from public.drugs where code='PARA500';
 insert into public.drug_alerts (visit_id, drug_id, level, message, action, reason)
  select (select id from t_v), id, 'soft', 'ยาตีกัน', 'overridden', 'ปวดมาก ใช้ระยะสั้น' from public.drugs where code='IBU400';
-update public.visits set status='pharmacy' where id = (select id from t_v);
+select pg_temp.must_fail(format($$update public.visits set status='pharmacy' where id=%L$$, (select id from t_v)), '%ไม่อนุญาต%');
+update public.visits set status='payment' where id = (select id from t_v);
 select pg_temp.must_fail(format($$delete from public.prescriptions where visit_id=%L$$, (select id from t_v)), '%ระหว่างการตรวจ%');
+
+-- ---------------- cashier (pay first) ----------------
+select pg_temp.as_user(5);
+select pg_temp.must_fail(format($$select public.dispense_visit(%L, '000101', 2495)$$, (select id from t_v)), '%ไม่ได้อยู่ที่ห้องยา%');
+select pg_temp.as_user(6);
+select pg_temp.must_fail(format($$update public.visits set status='pharmacy' where id=%L$$, (select id from t_v)), '%ชำระเงินก่อน%');
+select pg_temp.must_fail(format($$select public.pay_visit(%L, '[{"method":"cash","amount":169}]')$$, (select id from t_v)), '%เปิดกะ%');
+select public.open_shift(500);
+create temp table t_b as select * from public.pay_visit((select id from t_v), '[{"method":"cash","amount":169,"tendered":200}]');
+select pg_temp.check((select total from t_b) = 150 + 5*2 + 9*1, 'bill = fee 150 + ibuprofen 10 + paracetamol 9');
+select pg_temp.check((select copay from t_b) = 169 and (select paid from t_b) = 169, 'no payer contract set up: civil-servant patient pays in full');
+select pg_temp.check((select count(*) from public.bill_items where bill_id=(select id from t_b)) = 3, 'three bill lines');
+select pg_temp.check((select status from public.visits where id=(select id from t_v)) = 'pharmacy', 'paid visit with medicine goes on to the pharmacy');
 
 -- ---------------- pharmacist ----------------
 select pg_temp.as_user(5);
@@ -81,20 +95,13 @@ select pg_temp.check((select status from public.visits where id=(select id from 
 select pg_temp.check(public.dispense_visit((select id from t_v), '000101', 2495), 'correct HN + birth year: dispensed');
 select pg_temp.check((select qty from public.drug_lots l join public.drugs d on d.id=l.drug_id where d.code='IBU400' and l.lot='IBU24A') = 35, 'FEFO: took from the lot expiring first');
 select pg_temp.check((select qty from public.drug_lots l join public.drugs d on d.id=l.drug_id where d.code='IBU400' and l.lot='IBU25B') = 300, 'FEFO: later lot untouched');
-select pg_temp.check((select status from public.visits where id=(select id from t_v)) = 'payment', 'visit moved to payment');
+select pg_temp.check((select status from public.visits where id=(select id from t_v)) = 'done', 'medicine handed over: visit done');
 select pg_temp.must_fail($$select public.receive_stock((select id from public.drugs where code='ORS'), 'X1', current_date - 1, 10)$$, '%หมดอายุ%');
 select public.receive_stock((select id from public.drugs where code='ORS'), 'ORS26C', current_date + 500, 50);
 
 -- ---------------- cashier ----------------
 select pg_temp.as_user(6);
 select pg_temp.must_fail($$select public.receive_stock((select id from public.drugs where code='ORS'), 'X2', current_date + 100, 10)$$, '%เฉพาะเภสัชกร%');
-select pg_temp.must_fail(format($$select public.pay_visit(%L, '[{"method":"cash","amount":169}]')$$, (select id from t_v)), '%เปิดกะ%');
-select public.open_shift(500);
-create temp table t_b as select * from public.pay_visit((select id from t_v), '[{"method":"cash","amount":169,"tendered":200}]');
-select pg_temp.check((select total from t_b) = 150 + 5*2 + 9*1, 'bill = fee 150 + ibuprofen 10 + paracetamol 9');
-select pg_temp.check((select copay from t_b) = 169 and (select paid from t_b) = 169, 'no payer contract set up: civil-servant patient pays in full');
-select pg_temp.check((select count(*) from public.bill_items where bill_id=(select id from t_b)) = 3, 'three bill lines');
-select pg_temp.check((select status from public.visits where id=(select id from t_v)) = 'done', 'visit done');
 
 -- ---------------- appointments + LINE outbox ----------------
 select pg_temp.as_user(2);
@@ -146,6 +153,29 @@ alter table public.appointments enable trigger appointments_guard;
 select private.process_queue_events();
 select pg_temp.check((select status from public.appointments where patient_id='00000000-0000-4000-8000-000000000105' and appt_date=private.today()) = 'noshow', 'late appointment released as no-show');
 select pg_temp.check((select count(*) from public.line_messages where patient_id='00000000-0000-4000-8000-000000000105' and body like 'เลยเวลานัด%') = 1, 'no-show message queued');
+
+-- ---------------- pay first: void while waiting for medicine ----------------
+set role authenticated; select pg_temp.as_user(2);
+create temp table t_v4 as select * from public.open_visit('00000000-0000-4000-8000-000000000104', 'A');
+reset role; grant select on t_v4 to authenticated; set role authenticated;
+select pg_temp.as_user(3);
+update public.visits set esi=4, sys=120, dia=80, pulse=72, temp=36.8, spo2=99, chief_complaint='ปวดหัว', status='doctor' where id = (select id from t_v4);
+select pg_temp.as_user(4);
+insert into public.visit_diagnoses (visit_id, icd_code) select id, 'R51' from t_v4;
+insert into public.prescriptions (visit_id, drug_id, dose, freq, days, meal, qty)
+ select (select id from t_v4), id, 1, 'PRN', 3, 'any', 9 from public.drugs where code='PARA500';
+update public.visits set status='payment' where id = (select id from t_v4);
+select pg_temp.check((select count(*) from public.line_messages where patient_id='00000000-0000-4000-8000-000000000104' and body like '%แพทย์ตรวจเสร็จแล้ว เชิญชำระเงิน%') = 1, 'LINE: doctor done, please pay');
+select pg_temp.as_user(6);
+create temp table t_b4 as select * from public.pay_visit((select id from t_v4), '[{"method":"cash","amount":159}]');
+select pg_temp.check((select status from public.visits where id=(select id from t_v4)) = 'pharmacy', 'paid: on to the pharmacy');
+select pg_temp.check((select count(*) from public.line_messages where patient_id='00000000-0000-4000-8000-000000000104' and body like '%ชำระเงินเรียบร้อย กรุณารอรับยา%') = 1, 'LINE: paid, wait for medicine');
+select pg_temp.must_fail(format($$update public.visits set status='doctor' where id=%L$$, (select id from t_v4)), '%ไม่อนุญาต%');
+select public.void_bill((select id from t_b4), 'แพทย์ขอเปลี่ยนยา');
+select pg_temp.check((select status from public.visits where id=(select id from t_v4)) = 'payment', 'void at the pharmacy: back to payment');
+update public.visits set status='doctor' where id = (select id from t_v4);
+select pg_temp.check((select status from public.visits where id=(select id from t_v4)) = 'doctor', 'cashier sends it back to the doctor to change the prescription');
+reset role;
 
 \echo ALL TESTS PASSED
 rollback;

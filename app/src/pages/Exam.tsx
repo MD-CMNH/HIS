@@ -63,10 +63,10 @@ function ExamForm({ v, onDone }: { v: QueueRow; onDone: (m: string) => void }) {
   const finish = async () => {
     setErr('')
     if (!(await saveSoap())) return
-    const next = rx.length ? 'pharmacy' : 'payment'
-    const { error } = await supabase.from('visits').update({ status: next }).eq('id', v.id)
+    // pay first, then medicine: the cashier sends the patient on to the pharmacy
+    const { error } = await supabase.from('visits').update({ status: 'payment' }).eq('id', v.id)
     if (error) setErr(errMsg(error))
-    else onDone(`${v.queue_no} ${next === 'pharmacy' ? 'ส่งห้องยาแล้ว' : 'ไม่มียา ส่งชำระเงินแล้ว'}`)
+    else onDone(`${v.queue_no} ส่งชำระเงินแล้ว${rx.length ? ' (ชำระแล้วไปรับยาที่ห้องยา)' : ''}`)
   }
 
   return (

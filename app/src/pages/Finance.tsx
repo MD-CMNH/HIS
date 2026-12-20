@@ -466,7 +466,7 @@ function PriceList() {
   )
 }
 
-const ALL_CATS: Category[] = ['consult', 'drug', 'procedure', 'lab', 'xray', 'supply', 'cert', 'other']
+const ALL_CATS: Category[] = ['consult', 'drug', 'procedure', 'lab', 'xray', 'physio', 'supply', 'cert', 'other']
 
 function Payers() {
   const [payers, setPayers] = useState<Payer[]>([])

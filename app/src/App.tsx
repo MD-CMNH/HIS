@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useState, type ReactElement } from 'react'
 import {
-  Accessibility, Banknote, Calendar, ClipboardList, FileText, HeartPulse, LogOut, MessageCircle, Monitor,
-  IdCard, Package, Pill, ShieldCheck, Stethoscope, Users, type LucideIcon,
+  Accessibility, Activity, Banknote, Calendar, ClipboardList, FileText, HeartPulse, LogOut, MessageCircle, Monitor,
+  IdCard, Package, Pill, ScanLine, ShieldCheck, Stethoscope, Users, type LucideIcon,
 } from 'lucide-react'
 import type { Session } from '@supabase/supabase-js'
 import { configured, supabase } from './lib/supabase'
@@ -22,6 +22,7 @@ import LineInbox from './pages/LineInbox'
 import Appointments from './pages/Appointments'
 import Finance from './pages/Finance'
 import Porter from './pages/Porter'
+import DeptPage from './pages/Dept'
 import Kiosk from './pages/Kiosk'
 import KioskSetup from './pages/KioskSetup'
 import Screens from './pages/Screens'
@@ -37,6 +38,8 @@ const TABS: Tab[] = [
   { id: 'appts', label: 'นัดหมาย', icon: Calendar, roles: ['reception', 'nurse', 'doctor'], group: 'care', el: () => <Appointments /> },
   { id: 'triage', label: 'ซักประวัติ', icon: HeartPulse, roles: ['nurse', 'doctor'], group: 'care', count: 'triage', el: () => <Triage /> },
   { id: 'exam', label: 'ห้องตรวจ', icon: Stethoscope, roles: ['doctor'], group: 'care', count: 'doctor', el: () => <Exam /> },
+  { id: 'physio', label: 'กายภาพบำบัด', icon: Activity, roles: ['physio', 'doctor'], group: 'care', el: () => <DeptPage key="physio" dept="physio" /> },
+  { id: 'xray', label: 'เอกซเรย์', icon: ScanLine, roles: ['radiology', 'doctor'], group: 'care', el: () => <DeptPage key="xray" dept="xray" /> },
   { id: 'pharmacy', label: 'ห้องยา', icon: Pill, roles: ['pharmacist'], group: 'care', count: 'pharmacy', el: () => <Pharmacy /> },
   { id: 'billing', label: 'การเงิน', icon: Banknote, roles: ['cashier'], group: 'care', count: 'payment', el: () => <Billing /> },
   { id: 'finance', label: 'บัญชีการเงิน', icon: FileText, roles: ['cashier'], group: 'support', el: () => <Finance /> },
@@ -51,7 +54,7 @@ const TABS: Tab[] = [
 const GROUPS: Group[] = ['care', 'support', 'screens', 'admin']
 // first page after sign-in, per role
 const HOME: Partial<Record<Role, string>> = {
-  reception: 'queue', nurse: 'triage', doctor: 'exam', pharmacist: 'pharmacy', cashier: 'billing', porter: 'porter', admin: 'queue',
+  reception: 'queue', nurse: 'triage', doctor: 'exam', pharmacist: 'pharmacy', cashier: 'billing', porter: 'porter', physio: 'physio', radiology: 'xray', admin: 'queue',
 }
 
 const IDLE_MS = 15 * 60 * 1000 // shared counter PCs: sign out after 15 min idle

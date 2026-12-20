@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Camera, FileText, Paperclip, X } from 'lucide-react'
+import { Activity, Camera, FileBadge, FileText, Paperclip, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useApp } from '../lib/app'
 import { bkkToday, errMsg, rxLabel, thDate, thDateTime } from '../lib/util'
 import { Msg } from './common'
 import type { Rx } from '../lib/types'
+import { CertSection } from './Certs'
+import { OrderHistory } from './Orders'
 
 // A patient's past visits (vitals, SOAP, diagnoses, drugs, doctor) and
 // scanned documents (handwritten notes, certificates, outside results…).
@@ -24,7 +26,7 @@ type Kind = keyof typeof DOC_KIND_TH
 
 interface Doc {
   id: string; visit_id: string | null; kind: Kind; title: string | null; doc_date: string
-  path: string; mime: string; size_bytes: number; uploaded_by: string; uploaded_at: string
+  path: string; mime: string; size_bytes: number; uploaded_by: string; uploaded_at: string; order_id: string | null
   removed_at: string | null; removed_reason: string | null
 }
 interface PastVisit {
@@ -63,7 +65,7 @@ async function prepare(f: File): Promise<{ blob: Blob; mime: string; ext: string
 
 export default function PatientRecord({ patientId, currentVisitId }: { patientId: string; currentVisitId?: string }) {
   const { staff, can, drugs, icd } = useApp()
-  const [tab, setTab] = useState<'history' | 'docs'>('history')
+  const [tab, setTab] = useState<'history' | 'docs' | 'orders' | 'certs'>('history')
   const [visits, setVisits] = useState<PastVisit[]>([])
   const [docs, setDocs] = useState<Doc[]>([])
   const [names, setNames] = useState<Record<string, string>>({})
@@ -115,7 +117,7 @@ export default function PatientRecord({ patientId, currentVisitId }: { patientId
 
   const past = visits.filter(v => v.id !== currentVisitId)
   const live = docs.filter(d => !d.removed_at)
-  const upload = can('reception', 'nurse', 'doctor')
+  const upload = can('reception', 'nurse', 'doctor', 'physio', 'radiology')
   const docsOf = (visitId: string) => live.filter(d => d.visit_id === visitId)
   const doctorOf = (v: PastVisit) => {
     const out = v.visit_status_log.filter(l => l.status === 'pharmacy' || l.status === 'payment').sort((a, b) => a.at.localeCompare(b.at))[0]
@@ -127,6 +129,8 @@ export default function PatientRecord({ patientId, currentVisitId }: { patientId
       <div className="seg" role="group" aria-label="ประวัติผู้ป่วย">
         <button aria-pressed={tab === 'history'} onClick={() => setTab('history')}>ประวัติการรักษา{loaded ? ` (${past.length})` : ''}</button>
         <button aria-pressed={tab === 'docs'} onClick={() => setTab('docs')}><Paperclip size={16} aria-hidden="true" /> เอกสาร{loaded ? ` (${live.length})` : ''}</button>
+        <button aria-pressed={tab === 'orders'} onClick={() => setTab('orders')}><Activity size={16} aria-hidden="true" /> กายภาพ / เอกซเรย์</button>
+        <button aria-pressed={tab === 'certs'} onClick={() => setTab('certs')}><FileBadge size={16} aria-hidden="true" /> ใบรับรองแพทย์</button>
       </div>
       <Msg err={err} />
 
@@ -181,20 +185,11 @@ export default function PatientRecord({ patientId, currentVisitId }: { patientId
         )}
       </>}
 
-      {view && (
-        <div className="lightbox" role="dialog" aria-modal="true" aria-label={DOC_KIND_TH[view.kind]} onClick={() => setView(null)}>
-          <div className="lb-bar" onClick={e => e.stopPropagation()}>
-            <span><b>{DOC_KIND_TH[view.kind]}</b>{view.title ? ` · ${view.title}` : ''} · {thDate(view.doc_date)}
-              <span className="lb-meta"> · อัปโหลดโดย {names[view.uploaded_by] ?? '-'} {thDateTime(view.uploaded_at)}</span></span>
-            <span className="row">
-              <a className="btn" href={urls[view.path]} target="_blank" rel="noreferrer">เปิดเต็มจอ</a>
-              {(view.uploaded_by === staff.user_id || can('doctor')) && <button onClick={() => void remove(view)}>ลบ</button>}
-              <button onClick={() => setView(null)} aria-label="ปิด"><X size={20} /></button>
-            </span>
-          </div>
-          <img src={urls[view.path]} alt={DOC_KIND_TH[view.kind]} onClick={e => e.stopPropagation()} />
-        </div>
-      )}
+      {tab === 'orders' && <OrderHistory patientId={patientId} />}
+      {tab === 'certs' && <CertSection patientId={patientId} defaultVisitId={currentVisitId ?? visits.find(v => v.visit_date === bkkToday() && v.status !== 'done')?.id} />}
+
+      {view && <Lightbox doc={view} url={urls[view.path]} by={names[view.uploaded_by]}
+        canRemove={view.uploaded_by === staff.user_id || can('doctor')} onRemove={() => void remove(view)} onClose={() => setView(null)} />}
     </section>
   )
 }
@@ -284,6 +279,111 @@ function Upload({ patientId, clinicId, visits, defaultVisit, onDone }: {
       <input ref={cam} type="file" accept="image/*" capture="environment" hidden onChange={e => void send(e.target.files)} />
       <input ref={pick} type="file" accept="image/jpeg,image/png,image/webp,application/pdf" multiple hidden onChange={e => void send(e.target.files)} />
       <Msg err={err} ok={ok} />
+    </div>
+  )
+}
+
+function Lightbox({ doc: d, url, by, canRemove, onRemove, onClose }: {
+  doc: Doc; url?: string; by?: string; canRemove: boolean; onRemove: () => void; onClose: () => void
+}) {
+  return (
+    <div className="lightbox" role="dialog" aria-modal="true" aria-label={DOC_KIND_TH[d.kind]} onClick={onClose}>
+      <div className="lb-bar" onClick={e => e.stopPropagation()}>
+        <span><b>{DOC_KIND_TH[d.kind]}</b>{d.title ? ` · ${d.title}` : ''} · {thDate(d.doc_date)}
+          <span className="lb-meta"> · อัปโหลดโดย {by ?? '-'} {thDateTime(d.uploaded_at)}</span></span>
+        <span className="row">
+          <a className="btn" href={url} target="_blank" rel="noreferrer">เปิดเต็มจอ</a>
+          {canRemove && <button onClick={onRemove}>ลบ</button>}
+          <button onClick={onClose} aria-label="ปิด"><X size={20} /></button>
+        </span>
+      </div>
+      <img src={url} alt={DOC_KIND_TH[d.kind]} onClick={e => e.stopPropagation()} />
+    </div>
+  )
+}
+
+/** Images / PDFs that belong to one department order (e.g. X-ray films), with upload. */
+export function OrderFiles({ patientId, orderId, visitId, kind, canUpload }: {
+  patientId: string; orderId: string; visitId: string | null; kind: Kind; canUpload: boolean
+}) {
+  const { staff, can } = useApp()
+  const [docs, setDocs] = useState<Doc[]>([])
+  const [urls, setUrls] = useState<Record<string, string>>({})
+  const [view, setView] = useState<Doc | null>(null)
+  const [busy, setBusy] = useState('')
+  const [err, setErr] = useState('')
+  const cam = useRef<HTMLInputElement>(null), pick = useRef<HTMLInputElement>(null)
+
+  const load = useCallback(async () => {
+    const { data, error } = await supabase.from('patient_documents').select('*').eq('order_id', orderId)
+      .is('removed_at', null).order('uploaded_at')
+    if (error) { setErr(errMsg(error)); return }
+    const ds = data as Doc[]
+    setDocs(ds)
+    const imgs = ds.filter(x => x.mime.startsWith('image/')).map(x => x.path)
+    if (imgs.length) {
+      const r = await supabase.storage.from(BUCKET).createSignedUrls(imgs, 900)
+      setUrls(Object.fromEntries((r.data ?? []).filter(x => x.signedUrl && x.path).map(x => [x.path as string, x.signedUrl as string])))
+    }
+  }, [orderId])
+  useEffect(() => { void load() }, [load])
+
+  const send = async (files: FileList | null) => {
+    if (!files?.length) return
+    setErr('')
+    let i = 0
+    for (const f of Array.from(files)) {
+      setBusy(`กำลังอัปโหลด ${++i}/${files.length}…`)
+      try {
+        const { blob, mime, ext } = await prepare(f)
+        if (blob.size > 20 * 1024 * 1024) throw new Error(`${f.name}: ไฟล์ใหญ่เกิน 20 MB`)
+        const path = `${staff.clinic_id}/${patientId}/${crypto.randomUUID()}.${ext}`
+        const up = await supabase.storage.from(BUCKET).upload(path, blob, { contentType: mime, upsert: false })
+        if (up.error) throw up.error
+        const { error } = await supabase.from('patient_documents').insert({
+          clinic_id: staff.clinic_id, patient_id: patientId, visit_id: visitId, order_id: orderId, kind,
+          doc_date: bkkToday(), path, mime, size_bytes: blob.size,
+        })
+        if (error) throw error
+      } catch (e) { setErr(errMsg(e)); break }
+    }
+    setBusy('')
+    if (cam.current) cam.current.value = ''
+    if (pick.current) pick.current.value = ''
+    void load()
+  }
+
+  const open = async (d: Doc) => {
+    const win = d.mime === 'application/pdf' ? window.open('', '_blank') : null
+    void supabase.rpc('log_document_view', { p_id: d.id })
+    const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(d.path, 600)
+    if (error || !data) { win?.close(); setErr(error ? errMsg(error) : 'เปิดไฟล์ไม่ได้'); return }
+    if (win) win.location.href = data.signedUrl
+    else { setUrls(u => ({ ...u, [d.path]: data.signedUrl })); setView(d) }
+  }
+
+  const remove = async (d: Doc) => {
+    const why = prompt('ทำเครื่องหมายว่าลบไฟล์นี้ (ไฟล์ยังเก็บไว้ตรวจสอบได้) เหตุผล:', '')
+    if (why === null) return
+    const { error } = await supabase.rpc('remove_document', { p_id: d.id, p_reason: why })
+    if (error) setErr(errMsg(error)); else { setView(null); void load() }
+  }
+
+  return (
+    <div className="ofiles">
+      {canUpload && (
+        <div className="row">
+          <button className="pri" disabled={!!busy} onClick={() => cam.current?.click()}><Camera size={18} aria-hidden="true" /> ถ่ายรูปฟิล์ม / จอ</button>
+          <button disabled={!!busy} onClick={() => pick.current?.click()}><Paperclip size={18} aria-hidden="true" /> เลือกไฟล์ (JPEG / PNG / PDF)</button>
+          <span className="mut">{busy || 'ไฟล์ DICOM ให้ export เป็น JPEG จากเครื่องก่อน'}</span>
+          <input ref={cam} type="file" accept="image/*" capture="environment" hidden onChange={e => void send(e.target.files)} />
+          <input ref={pick} type="file" accept="image/jpeg,image/png,image/webp,application/pdf" multiple hidden onChange={e => void send(e.target.files)} />
+        </div>
+      )}
+      <Msg err={err} />
+      {docs.length ? <DocGrid docs={docs} urls={urls} onOpen={d => void open(d)} /> : <p className="mut">ยังไม่มีภาพ</p>}
+      {view && <Lightbox doc={view} url={urls[view.path]} canRemove={view.uploaded_by === staff.user_id || can('doctor')}
+        onRemove={() => void remove(view)} onClose={() => setView(null)} />}
     </div>
   )
 }

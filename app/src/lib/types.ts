@@ -1,5 +1,5 @@
 // Row shapes for the tables the app reads (from the live schema).
-export type Role = 'admin' | 'reception' | 'nurse' | 'doctor' | 'pharmacist' | 'cashier' | 'porter' | 'display'
+export type Role = 'admin' | 'reception' | 'nurse' | 'doctor' | 'pharmacist' | 'cashier' | 'porter' | 'display' | 'physio' | 'radiology'
 export type VisitStatus = 'triage' | 'doctor' | 'pharmacy' | 'payment' | 'done' | 'cancelled'
 export type Channel = 'A' | 'K' | 'L' | 'T'
 
@@ -112,7 +112,7 @@ export interface Bill {
   claim_at: string | null
 }
 
-export type Category = 'consult' | 'drug' | 'procedure' | 'lab' | 'xray' | 'supply' | 'cert' | 'other'
+export type Category = 'consult' | 'drug' | 'procedure' | 'lab' | 'xray' | 'physio' | 'supply' | 'cert' | 'other'
 export type PayMethod = 'cash' | 'transfer' | 'card'
 export type ClaimState = 'pending' | 'submitted' | 'paid' | 'rejected'
 export type PayerKind = 'self' | 'sso' | 'ucs' | 'ofc' | 'company' | 'insurer'

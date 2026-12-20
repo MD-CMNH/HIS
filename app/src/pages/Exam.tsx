@@ -6,6 +6,8 @@ import { CallButton, Msg, PatientBanner, usePicked, VisitList } from '../compone
 import PatientRecord from '../components/PatientRecord'
 import { BookForm } from '../components/Booking'
 import { Charges } from '../components/Charges'
+import { CertSection } from '../components/Certs'
+import { OrderSection } from '../components/Orders'
 import type { Alert, QueueRow, Rx } from '../lib/types'
 
 export default function Exam() {
@@ -121,6 +123,10 @@ function ExamForm({ v, onDone }: { v: QueueRow; onDone: (m: string) => void }) {
       <RxForm visitId={v.id} onAdded={load} />
 
       <Charges visitId={v.id} />
+      <h3 style={{ marginTop: 16 }}>สั่งกายภาพ / เอกซเรย์</h3>
+      <OrderSection patientId={v.patient_id} visitId={v.id} />
+      <h3 style={{ marginTop: 16 }}>ใบรับรองแพทย์</h3>
+      <CertSection patientId={v.patient_id} visitId={v.id} />
       <FollowUp v={v} />
 
       <Msg err={err} />

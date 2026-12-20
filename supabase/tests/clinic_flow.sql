@@ -125,6 +125,15 @@ select pg_temp.check((select count(*) from public.audit_log where patient_id='00
 select pg_temp.check((select count(*) from public.queue_today) = 2, 'queue_today lists today''s visits');
 reset role;
 
+-- patient left while waiting for the doctor: reception cancels without a diagnosis
+set role authenticated; select pg_temp.as_user(3);
+update public.visits set esi=4, sys=120, dia=80, pulse=72, temp=36.8, spo2=99, chief_complaint='เวียนหัว', status='doctor'
+ where id = (select id from t_v2);
+select pg_temp.as_user(2);
+update public.visits set status = 'cancelled' where id = (select id from t_v2);
+select pg_temp.check((select status from public.visits where id = (select id from t_v2)) = 'cancelled', 'reception cancels a visit waiting for the doctor');
+reset role;
+
 set role anon;
 select pg_temp.must_fail($$select * from public.patients$$, '%permission denied%');
 reset role;

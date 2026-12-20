@@ -320,3 +320,53 @@ kbd{font:600 11px/1 Figtree,sans-serif;padding:2px 5px;border:1px solid currentC
 .lb-meta{color:var(--mut);font-size:13px}
 .lightbox img{flex:1;min-height:0;object-fit:contain;max-width:100%;margin:12px auto;background:#fff}
 .hist{margin-top:12px}.hist>summary{cursor:pointer;font-weight:700;min-height:32px}.hist .record{margin-top:12px}
+/* medical certificates */
+.certs{display:flex;flex-direction:column;gap:10px;align-items:flex-start}
+.certs .scroll{width:100%}
+.certs tr.void td{color:var(--mut);text-decoration:line-through}
+.certs tr.void td:last-child{text-decoration:none}
+.certform{width:100%;display:flex;flex-direction:column;gap:10px}
+.certform .g{grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}
+.certform .chips .chip{cursor:pointer}
+.certmodal{position:fixed;inset:0;z-index:85;background:rgba(0,0,0,.55);overflow:auto;padding:16px}
+.certbar{position:sticky;top:0;z-index:1;display:flex;justify-content:space-between;align-items:center;gap:12px;max-width:210mm;margin:0 auto 12px;background:var(--surface);color:var(--ink);padding:10px 14px;border-radius:12px}
+.certpaper{position:relative;max-width:210mm;min-height:297mm;margin:0 auto;padding:18mm 18mm;background:#fff;color:#000;font:16px/1.75 'Noto Sans Thai',sans-serif;box-shadow:0 10px 40px rgba(0,0,0,.3)}
+.certpaper h1{text-align:center;font-size:26px;margin:18px 0 2px}
+.certpaper h2{font-size:17px;margin:16px 0 4px;border-bottom:1px solid #999}
+.certpaper p{margin:6px 0}
+.certpaper u{text-decoration:none;border-bottom:1px dotted #000;padding:0 4px}
+.cert-sub{text-align:center;margin:0 0 10px!important}
+.cert-head{display:flex;justify-content:space-between;gap:16px;border-bottom:2px solid #1f7a73;padding-bottom:10px;font-size:13px;line-height:1.5}
+.cert-clinic{font-size:18px}
+.cert-no{text-align:right;white-space:nowrap;font-weight:700}
+.cert-copy{display:inline-block;margin-top:4px;border:2px solid #000;padding:0 10px}
+.cert-sign{text-align:right;margin-top:14px!important}
+.cert-signdoc{margin:48px 0 0 auto;width:fit-content;text-align:center}
+.cert-signdoc p{margin:2px 0}
+.cert-foot{font-size:13px;color:#444;margin-top:24px!important}
+.cert-void{position:absolute;inset:0;display:grid;place-items:center;font:800 140px/1 'Noto Sans Thai',sans-serif;color:rgba(200,0,0,.18);transform:rotate(-24deg);pointer-events:none}
+
+/* department orders (physio / X-ray) */
+button.chip{cursor:pointer;min-height:34px;font-size:14px}
+.chip.on{background:var(--pri);color:var(--on-pri);border-color:var(--pri)}
+.olist{list-style:none;padding:0;margin:10px 0 0;display:grid;gap:6px}
+.olist li{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.olist li .link{margin-left:auto}
+.olist .o-done{opacity:.8}
+.olist .o-cancelled{opacity:.55;text-decoration:line-through}
+.o-result{flex-basis:100%}
+.ohead{display:grid;gap:4px;margin:12px 0}
+.dept-list h3{margin:14px 0 6px;font-size:15px}
+.pain-down{color:var(--ok);font-weight:600}
+.trend{margin:6px 0 10px;max-width:420px}
+.trend svg{width:100%;height:auto;background:var(--surface);border:1px solid var(--line);border-radius:10px}
+.trend .ax{stroke:var(--line)}
+.trend polyline{fill:none;stroke-width:2.5;stroke-linejoin:round}
+.trend .pb{stroke:var(--amb)}
+.trend .pa{stroke:var(--ok);fill:var(--ok)}
+.trend polyline.pa{fill:none}
+.trend figcaption{font-size:13px;color:var(--mut);display:flex;gap:6px;align-items:center;margin-top:4px}
+.trend .k{display:inline-block;width:14px;height:3px;border-radius:2px}
+.trend .k.pb{background:var(--amb)}.trend .k.pa{background:var(--ok)}
+.ofiles .row{margin-bottom:10px}
+.dept-list .item{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left}

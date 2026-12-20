@@ -1,0 +1,264 @@
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { RefreshCw } from 'lucide-react'
+import { supabase } from '../lib/supabase'
+import { useApp } from '../lib/app'
+import { age, dayStart, bkkToday, errMsg, minsSince, thDate, thDateTime } from '../lib/util'
+import { Msg, PatientBanner } from '../components/common'
+import { Charges } from '../components/Charges'
+import PatientRecord, { OrderFiles } from '../components/PatientRecord'
+import { ORDER_STATUS_TH, SessionTable, type Dept, type Order, type PtSession } from '../components/Orders'
+import type { Patient } from '../lib/types'
+
+// Physiotherapy / X-ray department: work list of doctors' orders, then
+// record sessions (physio) or attach images and report (X-ray).
+
+type Row = Order & { patients: Pick<Patient, 'hn' | 'full_name' | 'dob' | 'sex'> }
+const SEL = '*, patients(hn, full_name, dob, sex)'
+
+export default function DeptPage({ dept }: { dept: Dept }) {
+  const [open, setOpen] = useState<Row[]>([])
+  const [today, setToday] = useState<Row[]>([])
+  const [pick, setPick] = useState<string | null>(null)
+  const [err, setErr] = useState('')
+  const [ok, setOk] = useState('')
+
+  const load = useCallback(async () => {
+    const [a, b] = await Promise.all([
+      supabase.from('service_orders').select(SEL).eq('dept', dept).in('status', ['ordered', 'in_progress']).order('ordered_at'),
+      supabase.from('service_orders').select(SEL).eq('dept', dept).eq('status', 'done').gte('done_at', dayStart(bkkToday())).order('done_at', { ascending: false }),
+    ])
+    const e = a.error ?? b.error
+    if (e) { setErr(errMsg(e)); return }
+    setOpen(a.data as Row[]); setToday(b.data as Row[]); setErr('')
+  }, [dept])
+  useEffect(() => {
+    void load()
+    const t = setInterval(() => void load(), 30000)
+    return () => clearInterval(t)
+  }, [load])
+
+  const cur = [...open, ...today].find(o => o.id === pick) ?? null
+  const done = (m: string) => { setOk(m); void load() }
+
+  return (
+    <div className="two">
+      <div className="dept-list">
+        <div className="row" style={{ justifyContent: 'space-between' }}>
+          <h3>รอทำ ({open.length})</h3>
+          <button className="link" onClick={() => void load()} aria-label="โหลดใหม่"><RefreshCw size={16} /></button>
+        </div>
+        {open.length === 0 && <p className="mut">ไม่มีคำสั่งค้าง</p>}
+        <div className="list">{open.map(o => <OrderItem key={o.id} o={o} on={o.id === pick} onClick={() => { setPick(o.id); setOk('') }} />)}</div>
+        {today.length > 0 && <>
+          <h3>เสร็จวันนี้ ({today.length})</h3>
+          <div className="list">{today.map(o => <OrderItem key={o.id} o={o} on={o.id === pick} onClick={() => { setPick(o.id); setOk('') }} />)}</div>
+        </>}
+      </div>
+      <div>
+        <Msg err={err} ok={ok} />
+        {!cur ? <p className="mut">เลือกผู้ป่วยจากรายการด้านซ้าย</p> : (
+          <div key={cur.id}>
+            <PatientBanner patientId={cur.patient_id} context={dept} />
+            <OrderHead o={cur} />
+            <details className="panel hist">
+              <summary>ประวัติการรักษาย้อนหลัง และเอกสาร</summary>
+              <PatientRecord patientId={cur.patient_id} />
+            </details>
+            {dept === 'physio' ? <Physio o={cur} onDone={done} /> : <Xray o={cur} onDone={done} />}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function OrderItem({ o, on, onClick }: { o: Row; on: boolean; onClick: () => void }) {
+  const p = o.patients
+  return (
+    <button className="item" aria-current={on} onClick={onClick}>
+      <span><b>{p.full_name}</b></span>
+      <span className="mut">HN {p.hn} · {p.sex === 'F' ? 'หญิง' : 'ชาย'} {age(p.dob)} ปี</span>
+      <span>{o.item}{o.dept === 'physio' && o.sessions > 1 ? ` · ${o.sessions} ครั้ง` : ''}</span>
+      <span className="mut">{ORDER_STATUS_TH[o.status]} · สั่งเมื่อ {o.status === 'done' && o.done_at ? thDateTime(o.done_at) : waitText(o.ordered_at)}</span>
+    </button>
+  )
+}
+
+const waitText = (at: string) => {
+  const m = minsSince(at)
+  return m < 60 ? `${m} นาทีก่อน` : m < 1440 ? `${Math.floor(m / 60)} ชม.ก่อน` : thDate(at.slice(0, 10))
+}
+
+function OrderHead({ o }: { o: Order }) {
+  const [by, setBy] = useState('')
+  useEffect(() => {
+    void supabase.from('staff').select('display_name').eq('user_id', o.ordered_by).maybeSingle()
+      .then(({ data }) => setBy((data as { display_name: string } | null)?.display_name ?? ''))
+  }, [o.ordered_by])
+  return (
+    <div className="panel ohead">
+      <div><b>{o.item}</b>{o.dept === 'physio' ? ` · ${o.sessions} ครั้ง` : ''} <span className="chip">{ORDER_STATUS_TH[o.status]}</span></div>
+      {o.indication && <div><b>ข้อบ่งชี้:</b> {o.indication}</div>}
+      <div className="mut">สั่งโดย {by || '-'} · {thDateTime(o.ordered_at)}</div>
+      {o.result && <div><b>{o.dept === 'xray' ? 'ผลอ่าน' : 'สรุป'}:</b> {o.result}</div>}
+    </div>
+  )
+}
+
+/** today's open visit of the patient (for billing), from the live queue */
+function useOpenVisit(patientId: string) {
+  const { queue } = useApp()
+  return queue.find(q => q.patient_id === patientId && q.status !== 'done' && q.status !== 'cancelled') ?? null
+}
+
+function Billing({ patientId }: { patientId: string }) {
+  const v = useOpenVisit(patientId)
+  return v
+    ? <Charges visitId={v.id} title={`ค่าบริการ (คิว ${v.queue_no} วันนี้)`} />
+    : <p className="alert">ผู้ป่วยยังไม่มีคิววันนี้ — ให้เวชระเบียนออกคิวก่อน ค่าบริการจึงจะไปถึงการเงิน</p>
+}
+
+function useActions(o: Order, onDone: (m: string) => void) {
+  const [err, setErr] = useState('')
+  const cancel = async () => {
+    const why = prompt('ยกเลิกคำสั่งนี้ เหตุผล:', '')
+    if (why === null) return
+    const { error } = await supabase.rpc('cancel_order', { p_order: o.id, p_reason: why })
+    if (error) setErr(errMsg(error)); else onDone('ยกเลิกคำสั่งแล้ว')
+  }
+  const close = async (q: string) => {
+    const note = prompt(q, '')
+    if (note === null) return
+    const { error } = await supabase.rpc('close_order', { p_order: o.id, p_note: note })
+    if (error) setErr(errMsg(error)); else onDone('ปิดคำสั่งแล้ว')
+  }
+  return { err, setErr, cancel, close }
+}
+
+function Physio({ o, onDone }: { o: Order; onDone: (m: string) => void }) {
+  const [rows, setRows] = useState<PtSession[]>([])
+  const [names, setNames] = useState<Record<string, string>>({})
+  const [f, setF] = useState({ before: '', after: '', minutes: '30', treatment: '', note: '' })
+  const [busy, setBusy] = useState(false)
+  const { err, setErr, cancel, close } = useActions(o, onDone)
+  const active = o.status === 'ordered' || o.status === 'in_progress'
+
+  const load = useCallback(async () => {
+    const [s, st] = await Promise.all([
+      supabase.from('pt_sessions').select('*').eq('order_id', o.id).order('session_no'),
+      supabase.from('staff').select('user_id, display_name'),
+    ])
+    if (s.error) { setErr(errMsg(s.error)); return }
+    const ss = s.data as PtSession[]
+    setRows(ss)
+    setNames(Object.fromEntries(((st.data ?? []) as { user_id: string; display_name: string }[]).map(x => [x.user_id, x.display_name])))
+    // next session usually repeats the last treatment
+    if (ss.length) setF(x => x.treatment ? x : { ...x, treatment: ss[ss.length - 1].treatment, minutes: String(ss[ss.length - 1].minutes ?? 30) })
+  }, [o.id, setErr])
+  useEffect(() => { void load() }, [load])
+
+  const pain = (s: string) => s === '' ? null : Math.min(10, Math.max(0, Number(s)))
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!f.treatment.trim()) { setErr('กรอกการรักษาที่ทำ'); return }
+    setBusy(true); setErr('')
+    const { data, error } = await supabase.rpc('record_pt_session', {
+      p_order: o.id, p_pain_before: pain(f.before), p_pain_after: pain(f.after),
+      p_minutes: f.minutes ? Number(f.minutes) : null, p_treatment: f.treatment.trim(), p_note: f.note.trim() || null,
+    })
+    setBusy(false)
+    if (error) { setErr(errMsg(error)); return }
+    const n = (data as PtSession).session_no
+    setF(x => ({ ...x, before: '', after: '', note: '' }))
+    void load()
+    onDone(n >= o.sessions ? `บันทึกครั้งที่ ${n} แล้ว ครบคอร์ส` : `บันทึกครั้งที่ ${n}/${o.sessions} แล้ว`)
+  }
+
+  return (
+    <>
+      {rows.length > 0 && <>
+        <h3>บันทึกที่ผ่านมา ({rows.length}/{o.sessions})</h3>
+        <PainTrend rows={rows} />
+        <SessionTable rows={rows} names={names} />
+      </>}
+      {active && (
+        <form className="panel" onSubmit={e => void submit(e)} style={{ marginTop: 12 }}>
+          <h3 style={{ marginTop: 0 }}>บันทึกครั้งที่ {rows.length + 1}</h3>
+          <div className="g">
+            <label>ปวดก่อนทำ (0–10)<input type="number" min={0} max={10} inputMode="numeric" value={f.before} onChange={e => setF({ ...f, before: e.target.value })} /></label>
+            <label>ปวดหลังทำ (0–10)<input type="number" min={0} max={10} inputMode="numeric" value={f.after} onChange={e => setF({ ...f, after: e.target.value })} /></label>
+            <label>เวลา (นาที)<input type="number" min={1} max={300} value={f.minutes} onChange={e => setF({ ...f, minutes: e.target.value })} /></label>
+          </div>
+          <label>การรักษาที่ทำ<textarea rows={2} maxLength={2000} value={f.treatment} onChange={e => setF({ ...f, treatment: e.target.value })}
+            placeholder="เช่น Hot pack 15 นาที, TENS 15 นาที, stretching exercise" /></label>
+          <label>หมายเหตุ / การบ้าน<textarea rows={2} maxLength={2000} value={f.note} onChange={e => setF({ ...f, note: e.target.value })} /></label>
+          <div className="row" style={{ marginTop: 10 }}>
+            <button className="pri" disabled={busy}>บันทึก</button>
+            <button type="button" onClick={() => void close('จบคอร์สก่อนกำหนด สรุปผล (ไม่บังคับ):')}>จบคอร์ส</button>
+            <button type="button" className="link" onClick={() => void cancel()}>ยกเลิกคำสั่ง</button>
+          </div>
+        </form>
+      )}
+      <Msg err={err} />
+      <Billing patientId={o.patient_id} />
+    </>
+  )
+}
+
+function PainTrend({ rows }: { rows: PtSession[] }) {
+  const pts = rows.filter(r => r.pain_before != null || r.pain_after != null)
+  if (pts.length < 2) return null
+  const W = 320, H = 90, pad = 14
+  const x = (i: number) => pad + (i * (W - 2 * pad)) / Math.max(1, pts.length - 1)
+  const y = (v: number) => pad + ((10 - v) * (H - 2 * pad)) / 10
+  const line = (k: 'pain_before' | 'pain_after') =>
+    pts.map((r, i) => (r[k] == null ? null : `${x(i)},${y(r[k]!)}`)).filter(Boolean).join(' ')
+  return (
+    <figure className="trend" aria-label="แนวโน้มระดับปวด">
+      <svg viewBox={`0 0 ${W} ${H}`} role="img">
+        <line x1={pad} x2={W - pad} y1={y(0)} y2={y(0)} className="ax" />
+        <polyline points={line('pain_before')} className="pb" />
+        <polyline points={line('pain_after')} className="pa" />
+        {pts.map((r, i) => r.pain_after != null && <circle key={r.id} cx={x(i)} cy={y(r.pain_after)} r={3} className="pa" />)}
+      </svg>
+      <figcaption><span className="k pb" /> ปวดก่อนทำ <span className="k pa" /> ปวดหลังทำ (0–10)</figcaption>
+    </figure>
+  )
+}
+
+function Xray({ o, onDone }: { o: Order; onDone: (m: string) => void }) {
+  const { can } = useApp()
+  const [result, setResult] = useState(o.result ?? '')
+  const [busy, setBusy] = useState(false)
+  const { err, setErr, cancel, close } = useActions(o, onDone)
+  const visit = useOpenVisit(o.patient_id)
+  const active = o.status === 'ordered' || o.status === 'in_progress'
+
+  const report = async () => {
+    setBusy(true); setErr('')
+    const { error } = await supabase.rpc('report_xray', { p_order: o.id, p_result: result })
+    setBusy(false)
+    if (error) setErr(errMsg(error)); else onDone('บันทึกผลแล้ว แพทย์เห็นในประวัติผู้ป่วย')
+  }
+
+  return (
+    <>
+      <h3>ภาพเอกซเรย์</h3>
+      <OrderFiles patientId={o.patient_id} orderId={o.id} visitId={o.visit_id ?? visit?.id ?? null} kind="xray"
+        canUpload={can('radiology', 'doctor')} />
+      {active && (
+        <div className="panel" style={{ marginTop: 12 }}>
+          <label>ผลอ่าน / รายงาน<textarea rows={4} maxLength={4000} value={result} onChange={e => setResult(e.target.value)}
+            placeholder="เช่น No active pulmonary infiltration. Heart size normal." /></label>
+          <div className="row" style={{ marginTop: 10 }}>
+            <button className="pri" disabled={busy || !result.trim()} onClick={() => void report()}>บันทึกผล (เสร็จ)</button>
+            <button onClick={() => void close('ถ่ายเสร็จแล้ว ให้แพทย์อ่านเอง หมายเหตุ (ไม่บังคับ):')}>ถ่ายเสร็จ ไม่ต้องรายงาน</button>
+            <button className="link" onClick={() => void cancel()}>ยกเลิกคำสั่ง</button>
+          </div>
+        </div>
+      )}
+      <Msg err={err} />
+      <Billing patientId={o.patient_id} />
+    </>
+  )
+}

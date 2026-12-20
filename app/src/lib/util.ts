@@ -3,6 +3,7 @@ import type { Category, ClaimState, PayerKind, PayMethod, Role, VisitStatus, Rx,
 export const ROLE_TH: Record<Role, string> = {
   admin: 'ผู้ดูแลระบบ', reception: 'เวชระเบียน', nurse: 'พยาบาล',
   doctor: 'แพทย์', pharmacist: 'เภสัชกร', cashier: 'การเงิน', porter: 'เวรเปล', display: 'จอแสดงผล',
+  physio: 'นักกายภาพบำบัด', radiology: 'เอกซเรย์',
 }
 
 export const STATUS_TH: Record<VisitStatus, string> = {
@@ -101,9 +102,9 @@ export const APPT_REASONS = ['ติดตามอาการ', 'ฟังผ�
 
 export const CAT_TH: Record<Category, string> = {
   consult: 'ค่าบริการแพทย์', drug: 'ยา', procedure: 'หัตถการ', lab: 'ตรวจทางห้องปฏิบัติการ',
-  xray: 'เอกซเรย์', supply: 'เวชภัณฑ์', cert: 'ใบรับรอง/เอกสาร', other: 'อื่น ๆ',
+  xray: 'เอกซเรย์', physio: 'กายภาพบำบัด', supply: 'เวชภัณฑ์', cert: 'ใบรับรอง/เอกสาร', other: 'อื่น ๆ',
 }
-export const SERVICE_CATS = ['procedure', 'lab', 'xray', 'supply', 'cert', 'other'] as const
+export const SERVICE_CATS = ['procedure', 'lab', 'xray', 'physio', 'supply', 'cert', 'other'] as const
 export const METHOD_TH: Record<PayMethod, string> = { cash: 'เงินสด', transfer: 'โอน / QR พร้อมเพย์', card: 'บัตร' }
 export const PAYER_KIND_TH: Record<PayerKind, string> = {
   self: 'ชำระเอง', sso: 'ประกันสังคม', ucs: 'บัตรทอง (UC)', ofc: 'ข้าราชการ', company: 'บริษัทคู่สัญญา', insurer: 'ประกันเอกชน',

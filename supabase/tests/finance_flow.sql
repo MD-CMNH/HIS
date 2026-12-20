@@ -74,7 +74,7 @@ create temp table t_a as select * from public.open_visit('00000000-0000-4000-800
 create temp table t_c as select * from public.open_visit('00000000-0000-4000-8000-000000000103', 'A');
 create temp table t_u as select * from public.open_visit('00000000-0000-4000-8000-000000000102', 'A');
 select pg_temp.as_user(5);
-select pg_temp.must_fail(format($$insert into public.visit_charges (visit_id, service_id) select %L, id from public.services where code='TDTX'$$, (select id from t_a)), '%แพทย์ พยาบาล หรือการเงิน%');
+select pg_temp.must_fail(format($$insert into public.visit_charges (visit_id, service_id) select %L, id from public.services where code='TDTX'$$, (select id from t_a)), '%เพิ่มหรือลบค่าบริการได้เฉพาะ%');
 select pg_temp.to_payment((select id from t_a), array['DRESS','TDTX']);
 select pg_temp.must_fail(format($$insert into public.visit_charges (visit_id, service_id) select %L, id from public.services where code='OLD'$$, (select id from t_a)), '%ปิดใช้งาน%');
 insert into public.visit_charges (visit_id, service_id, unit_price) select (select id from t_a), id, 1 from public.services where code = 'TCERT';

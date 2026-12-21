@@ -1,8 +1,9 @@
 // Drain the line_messages outbox: claim pending rows, push each to every
 // linked LINE user, then record the outcome.
-import { card, postbacks, retryKey, STAFF_MENU, type Choice, type LineApi, type Message, type Rpc } from '../_shared/line.ts'
+import { card, postbacks, retryKey, STAFF_MENU, type CardButton, type Choice, type LineApi, type Message, type Rpc } from '../_shared/line.ts'
 
-interface Claimed { id: number; body: string; recipients: string[]; buttons?: Choice[] | null }
+// staff rows: buttons are quick replies (porter jobs); patient rows: buttons under the card (appointment)
+interface Claimed { id: number; body: string; recipients: string[]; buttons?: (Choice & CardButton)[] | null }
 
 // Patient outbox (line_messages) and staff outbox (staff_line_messages, porter jobs)
 export const PATIENT_BOX = { claim: 'line_claim', mark: 'line_mark', staff: false }
@@ -27,7 +28,7 @@ export async function drain(db: Rpc, line: Pick<LineApi, 'push'>, opts = { batch
       } else {
         const msg: Message = box.staff
           ? { type: 'text', text: m.body, quickReply: postbacks(m.buttons ?? [], STAFF_MENU.items) }
-          : card(m.body)
+          : card(m.body, undefined, m.buttons ?? [])
         const results = await Promise.all(m.recipients.map(async to =>
           line.push(to, msg, await retryKey(box.staff ? `s${m.id}` : m.id, to))))
         err = results.map(r => r.detail).filter(Boolean).join(' | ') || null

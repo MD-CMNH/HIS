@@ -19,8 +19,13 @@ export const plain = (m: Message): string => m.type === 'text' ? m.text : m.altT
 export const quick = (label: string): QuickReply => ({ type: 'action', action: { type: 'message', label, text: label } })
 // Patients use the rich menu (see line-richmenu); porters get one shortcut chip instead
 export const STAFF_MENU = { items: [quick('งานเปล')] }
+// rich menu names (line-richmenu installs them; porters are switched to theirs when they link)
+export const PATIENT_MENU_NAME = 'his-patient-menu'
+export const PORTER_MENU_NAME = 'his-porter-menu'
 
 export interface Choice { label: string; data: string }
+// A button under a card: a postback (data) or a link (uri, e.g. the LIFF calendar)
+export interface CardButton { label: string; data?: string; uri?: string; style?: 'primary' | 'secondary' }
 // Choices become postback buttons (max 13); their data comes back as the next step
 export function postbacks(options: Choice[], tail: QuickReply[] = []): { items: QuickReply[] } {
   const items: QuickReply[] = options.slice(0, 13 - tail.length).map(o => ({
@@ -34,7 +39,7 @@ const TEAL = '#127F78', TEAL_D = '#0B5E59', GOLD = '#D8B25E', INK = '#0B3B39', M
 
 // Patient-facing messages are cards: a queue number gets a big display, anything else is wrapped text.
 // No names or clinical details are added here; the card shows only the message body.
-export function card(body: string, quickReply?: { items: QuickReply[] }): FlexMessage {
+export function card(body: string, quickReply?: { items: QuickReply[] }, buttons: CardButton[] = []): FlexMessage {
   const q = body.match(/(ถึงคิว|ได้คิว)\s+([A-Z]{1,2}\d{2,4})/)
   const called = q?.[1] === 'ถึงคิว'
   const tag = q ? 'แจ้งคิว' : /นัด/.test(body) ? 'นัดหมาย' : 'ข้อความจากคลินิก'
@@ -60,6 +65,19 @@ export function card(body: string, quickReply?: { items: QuickReply[] }): FlexMe
     altText: body.slice(0, 1500), // LINE's limit
     contents: { type: 'bubble', body: { type: 'box', layout: 'vertical', paddingAll: '20px', contents } },
   }
+  // first of several buttons is the main one (e.g. "ยืนยันมาตามนัด")
+  const footer = buttons.filter(b => b.label && (b.data || b.uri?.startsWith('https://'))).slice(0, 4).map((b, i, all) => {
+    const style = b.style ?? (i === 0 && all.length > 1 ? 'primary' : 'secondary')
+    return {
+      type: 'button', height: 'sm', style, ...(style === 'primary' ? { color: TEAL } : {}),
+      action: b.uri
+        ? { type: 'uri', label: b.label.slice(0, 20), uri: b.uri }
+        : { type: 'postback', label: b.label.slice(0, 20), data: b.data!.slice(0, 300), displayText: b.label },
+    }
+  })
+  if (footer.length) {
+    ;(m.contents as Record<string, unknown>).footer = { type: 'box', layout: 'vertical', spacing: 'sm', paddingAll: '16px', paddingTop: '0px', contents: footer }
+  }
   if (quickReply?.items.length) m.quickReply = quickReply
   return m
 }
@@ -68,6 +86,8 @@ export interface LineApi {
   reply(replyToken: string, messages: Message[]): Promise<void>
   push(to: string, message: Message, retryKey: string): Promise<{ result: PushResult; detail?: string }>
   displayName(userId: string): Promise<string | null>
+  // switch one user to the named rich menu (null = back to the default menu)
+  setUserMenu(userId: string, menuName: string | null): Promise<void>
 }
 
 const API = 'https://api.line.me/v2/bot'
@@ -91,6 +111,19 @@ export function lineApi(token: string, fetchFn: typeof fetch = fetch): LineApi {
       if (r.status === 409) return { result: 'ok', detail }
       if (r.status === 429 || r.status >= 500) return { result: 'retry', detail }
       return { result: 'permanent', detail } // bad user id, user blocked the OA, bad token, ...
+    },
+    async setUserMenu(userId, menuName) {
+      const u = encodeURIComponent(userId)
+      if (!menuName) {
+        await fetchFn(`${API}/user/${u}/richmenu`, { method: 'DELETE', headers: auth })
+        return
+      }
+      const r = await fetchFn(`${API}/richmenu/list`, { headers: auth })
+      if (!r.ok) return console.error('LINE richmenu list failed', r.status)
+      const menu = ((await r.json()) as { richmenus?: { richMenuId: string; name: string }[] }).richmenus?.find(x => x.name === menuName)
+      if (!menu) return // menu not installed yet: the user keeps the default
+      const l = await fetchFn(`${API}/user/${u}/richmenu/${menu.richMenuId}`, { method: 'POST', headers: auth })
+      if (!l.ok) console.error('LINE link richmenu failed', l.status, await l.text())
     },
     async displayName(userId) {
       const r = await fetchFn(`${API}/profile/${encodeURIComponent(userId)}`, { headers: auth })

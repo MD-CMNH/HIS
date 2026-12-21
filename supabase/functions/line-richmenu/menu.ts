@@ -1,25 +1,48 @@
-// Rich menu for patients: the image is app/public/line/richmenu.jpg (2500x1686).
-// Each tap sends the same text a patient could type, so line-webhook handles it unchanged.
+// Rich menus. Images: app/public/line/richmenu.jpg (patients, 2500x1686, the
+// default menu) and app/public/line/porter-menu.jpg (porters, 2500x843, set per
+// user when a porter links LINE). A tap sends the same text a person could type,
+// so line-webhook handles it unchanged; with a LIFF app set, "จองนัด" opens the
+// booking calendar instead.
+import { PATIENT_MENU_NAME, PORTER_MENU_NAME } from '../_shared/line.ts'
 
-export const MENU_NAME = 'his-patient-menu'
+export const MENU_NAME = PATIENT_MENU_NAME
 
-const area = (x: number, y: number, width: number, height: number, text: string) =>
-  ({ bounds: { x, y, width, height }, action: { type: 'message', label: text, text } })
+type Action = { type: 'message'; label: string; text: string } | { type: 'uri'; label: string; uri: string }
+const area = (x: number, y: number, width: number, height: number, action: Action) => ({ bounds: { x, y, width, height }, action })
+const say = (text: string): Action => ({ type: 'message', label: text, text })
 
-export const RICH_MENU = {
-  size: { width: 2500, height: 1686 },
-  selected: true,
-  name: MENU_NAME,
-  chatBarText: 'เมนู',
-  areas: [
-    area(0, 0, 833, 960, 'คิวของฉัน'),
-    area(833, 0, 834, 960, 'เช็คอิน'),
-    area(1667, 0, 833, 960, 'จองนัด'),
-    area(0, 960, 625, 726, 'ยืนยันนัด'),
-    area(625, 960, 625, 726, 'เลื่อนนัด'),
-    area(1250, 960, 625, 726, 'ยกเลิกนัด'),
-    area(1875, 960, 625, 726, 'ช่วยเหลือ'),
-  ],
+export function patientMenu(liffId?: string | null) {
+  return {
+    size: { width: 2500, height: 1686 },
+    selected: true,
+    name: PATIENT_MENU_NAME,
+    chatBarText: 'เมนู',
+    areas: [
+      area(0, 0, 833, 960, say('คิวของฉัน')),
+      area(833, 0, 834, 960, say('เช็คอิน')),
+      area(1667, 0, 833, 960, liffId ? { type: 'uri', label: 'จองนัด', uri: `https://liff.line.me/${liffId}` } : say('จองนัด')),
+      area(0, 960, 625, 726, say('ยืนยันนัด')),
+      area(625, 960, 625, 726, say('เลื่อนนัด')),
+      area(1250, 960, 625, 726, say('ยกเลิกนัด')),
+      area(1875, 960, 625, 726, say('ช่วยเหลือ')),
+    ],
+  }
+}
+// kept for callers that want the chat-only menu
+export const RICH_MENU = patientMenu()
+
+export function porterMenu(appUrl: string) {
+  return {
+    size: { width: 2500, height: 843 },
+    selected: true,
+    name: PORTER_MENU_NAME,
+    chatBarText: 'งานเปล',
+    areas: [
+      area(0, 0, 1250, 843, say('งานเปล')),
+      area(1250, 0, 625, 843, { type: 'uri', label: 'เปิดแอป', uri: appUrl }),
+      area(1875, 0, 625, 843, say('ช่วยเหลือ')),
+    ],
+  }
 }
 
 // JPEG or PNG, at most 1 MB (LINE's limit)
@@ -30,9 +53,12 @@ export function imageType(bytes: Uint8Array): 'image/jpeg' | 'image/png' | null 
   return null
 }
 
-// Replace the patient menu: create the new one, upload its image, make it the default,
-// then delete older copies, so patients are never left without a menu.
-export async function installMenu(token: string, image: Uint8Array, fetchFn: typeof fetch = fetch): Promise<string> {
+// Replace a menu: create the new one, upload its image, (for the patient menu)
+// make it the default, then delete older copies, so patients are never left
+// without a menu. Users linked to a deleted copy fall back to the default, so
+// the porter menu is only installed when it is missing (see index.ts).
+export async function installMenu(token: string, image: Uint8Array, fetchFn: typeof fetch = fetch,
+  def: { name: string } = RICH_MENU, asDefault = true): Promise<string> {
   const type = imageType(image)
   if (!type) throw new Error('รูปเมนูต้องเป็น JPEG/PNG ไม่เกิน 1 MB')
   const auth = { Authorization: `Bearer ${token}` }
@@ -43,14 +69,16 @@ export async function installMenu(token: string, image: Uint8Array, fetchFn: typ
   const list = await (await ok(await fetchFn('https://api.line.me/v2/bot/richmenu/list', { headers: auth }), 'list')).json() as
     { richmenus?: { richMenuId: string; name: string }[] }
   const { richMenuId } = await (await ok(await fetchFn('https://api.line.me/v2/bot/richmenu', {
-    method: 'POST', headers: { ...auth, 'Content-Type': 'application/json' }, body: JSON.stringify(RICH_MENU),
+    method: 'POST', headers: { ...auth, 'Content-Type': 'application/json' }, body: JSON.stringify(def),
   }), 'create')).json() as { richMenuId: string }
   await ok(await fetchFn(`https://api-data.line.me/v2/bot/richmenu/${richMenuId}/content`, {
     method: 'POST', headers: { ...auth, 'Content-Type': type }, body: image.slice().buffer as ArrayBuffer,
   }), 'image')
-  await ok(await fetchFn(`https://api.line.me/v2/bot/user/all/richmenu/${richMenuId}`, { method: 'POST', headers: auth }), 'default')
+  if (asDefault) {
+    await ok(await fetchFn(`https://api.line.me/v2/bot/user/all/richmenu/${richMenuId}`, { method: 'POST', headers: auth }), 'default')
+  }
   for (const m of list.richmenus ?? []) {
-    if (m.name === MENU_NAME && m.richMenuId !== richMenuId) {
+    if (m.name === def.name && m.richMenuId !== richMenuId) {
       await fetchFn(`https://api.line.me/v2/bot/richmenu/${m.richMenuId}`, { method: 'DELETE', headers: auth })
     }
   }

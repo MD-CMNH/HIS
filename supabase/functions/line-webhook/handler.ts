@@ -1,7 +1,7 @@
 // What the clinic's LINE OA answers. All data access goes through
 // service_role-only database functions (see migrations line_oa and
 // appointment_book).
-import { card, postbacks, STAFF_MENU, type Choice, type LineApi, type Message, type Rpc, type TextMessage } from '../_shared/line.ts'
+import { card, PORTER_MENU_NAME, postbacks, STAFF_MENU, type CardButton, type Choice, type LineApi, type Message, type Rpc, type TextMessage } from '../_shared/line.ts'
 
 export interface LineEvent {
   type: string
@@ -11,17 +11,21 @@ export interface LineEvent {
   postback?: { data: string }
 }
 
-interface ChoiceReply { text: string; options?: Choice[] }
+interface ChoiceReply { text: string; options?: Choice[]; link?: CardButton }
 
 const text = (t: string): Message => card(t)
 
-// Choices from line_appt become postback buttons under the card
-const choices = (r: ChoiceReply): Message => card(r.text, r.options?.length ? postbacks(r.options) : undefined)
+// Choices from line_appt become quick-reply chips; a link (the LIFF calendar) is a button on the card
+const choices = (r: ChoiceReply): Message =>
+  card(r.text, r.options?.length ? postbacks(r.options) : undefined, r.link?.uri ? [{ ...r.link, style: 'primary' }] : [])
 
 // Porter replies always keep the "งานเปล" shortcut
 const porterReply = (r: ChoiceReply): TextMessage =>
   ({ type: 'text', text: r.text, quickReply: postbacks(r.options ?? [], STAFF_MENU.items) })
 const PORTER_ACTIONS = ['pl', 'pa', 'ps']
+// texts from line_link / line_porter (porter migration)
+const STAFF_LINKED = 'เชื่อม LINE กับบัญชีพนักงาน'
+const NOT_PORTER = 'LINE นี้ยังไม่ได้เชื่อมกับบัญชีพนักงานเปล'
 
 export const HELP = [
   'กดเมนูด้านล่าง หรือพิมพ์คำสั่ง',
@@ -62,6 +66,7 @@ export async function handleEvent(ev: LineEvent, db: Rpc, line: LineApi): Promis
   if (!user) return // ignore groups / rooms: patient data only goes to 1:1 chats
 
   if (ev.type === 'unfollow') {
+    await line.setUserMenu(user, null)
     await call(db, 'line_unlink_user', { p_user: user })
     return
   }
@@ -70,8 +75,12 @@ export async function handleEvent(ev: LineEvent, db: Rpc, line: LineApi): Promis
   const reply = (t: string) => send(text(t))
   const appt = async (args: Record<string, string>) =>
     send(choices(await call(db, 'line_appt', { p_user: user, p_args: args }) as ChoiceReply))
-  const porter = async (args: Record<string, string>) =>
-    send(porterReply(await call(db, 'line_porter', { p_user: user, p_args: args }) as ChoiceReply))
+  const porter = async (args: Record<string, string>) => {
+    const r = await call(db, 'line_porter', { p_user: user, p_args: args }) as ChoiceReply
+    // link removed in the app: give this LINE the patient menu back
+    if (r.text.startsWith(NOT_PORTER)) await line.setUserMenu(user, null)
+    return send(porterReply(r))
+  }
 
   try {
     if (ev.type === 'follow') return reply(WELCOME)
@@ -89,7 +98,10 @@ export async function handleEvent(ev: LineEvent, db: Rpc, line: LineApi): Promis
     if (/^\d{6}$|^\d{8}$/.test(cmd)) {
       const name = await line.displayName(user)
       const r = String(await call(db, 'line_link', { p_user: user, p_code: cmd, p_display: name ?? '' }))
-      return cmd.length === 8 ? send({ type: 'text', text: r, quickReply: STAFF_MENU }) : reply(r)
+      if (cmd.length !== 8) return reply(r)
+      // porters get their own rich menu (งานเปล) instead of the patient one
+      if (r.startsWith(STAFF_LINKED) && r.includes('งานเปล')) await line.setUserMenu(user, PORTER_MENU_NAME)
+      return send({ type: 'text', text: r, quickReply: STAFF_MENU })
     }
     if (['งานเปล', 'งานของฉัน', 'เปล', 'porter'].includes(cmd)) return porter({ a: 'pl' })
     if (['คิว', 'คิวของฉัน', 'สถานะ', 'นัด', 'นัดของฉัน', 'queue'].includes(cmd)) {
@@ -101,6 +113,7 @@ export async function handleEvent(ev: LineEvent, db: Rpc, line: LineApi): Promis
     if (APPT_COMMANDS[cmd]) return appt({ a: APPT_COMMANDS[cmd] })
     if (cmd === 'ยกเลิกการเชื่อมต่อ') {
       const n = Number(await call(db, 'line_unlink_user', { p_user: user }))
+      await line.setUserMenu(user, null)
       return reply(n ? 'ยกเลิกการเชื่อมต่อแล้ว จะไม่ได้รับข้อความแจ้งนัดและคิวอีก' : 'LINE นี้ยังไม่ได้เชื่อมกับข้อมูลผู้ป่วย')
     }
     if (['ช่วยเหลือ', 'help', 'เมนู', 'menu'].includes(cmd)) return reply(HELP)

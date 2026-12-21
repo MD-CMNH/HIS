@@ -113,37 +113,78 @@ function Thread({ patientId, msgs, onSent }: { patientId: string; msgs: M[]; onS
   )
 }
 
-// Admin: install the patient rich menu (public/line/richmenu.jpg) on the LINE OA
+// base64 of a file in public/
+async function b64(path: string): Promise<string> {
+  const bytes = new Uint8Array(await (await fetch(path)).arrayBuffer())
+  let bin = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  return btoa(bin)
+}
+
+// Admin: the LIFF booking calendar, and the rich menus (public/line/*.jpg) on the LINE OA
 function LineMenuSetup() {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [ok, setOk] = useState('')
+  const [liffId, setLiffId] = useState('')
+  const [saved, setSaved] = useState<string | null>(null)
+  useEffect(() => {
+    void supabase.rpc('line_liff_setting').then(({ data }) => { setSaved((data as string | null) ?? ''); setLiffId((data as string | null) ?? '') })
+  }, [])
+
+  async function saveLiff(e: FormEvent) {
+    e.preventDefault()
+    setBusy(true); setErr(''); setOk('')
+    const { data, error } = await supabase.rpc('line_liff_setting', { p_value: liffId.trim() })
+    setBusy(false)
+    if (error) return setErr(errMsg(error))
+    setSaved((data as string | null) ?? '')
+    setOk(data ? 'บันทึก LIFF ID แล้ว กด "ติดตั้ง / อัปเดตเมนู LINE" อีกครั้ง เพื่อให้ปุ่มจองนัดเปิดปฏิทิน' : 'ปิดปฏิทินแล้ว จองนัดจะกลับไปเลือกในแชท กดติดตั้งเมนูอีกครั้ง')
+  }
+
   async function install() {
     setBusy(true); setErr(''); setOk('')
     try {
-      const blob = await (await fetch('/line/richmenu.jpg')).blob()
-      const bytes = new Uint8Array(await blob.arrayBuffer())
-      let bin = ''
-      for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
-      const { data, error } = await supabase.functions.invoke('line-richmenu', { body: { image: btoa(bin) } })
+      const { data, error } = await supabase.functions.invoke('line-richmenu', {
+        body: { image: await b64('/line/richmenu.jpg'), porterImage: await b64('/line/porter-menu.jpg') },
+      })
       if (error) {
         const ctx = (error as { context?: Response }).context
         const msg = ctx ? ((await ctx.json().catch(() => null)) as { error?: string } | null)?.error : null
         throw new Error(msg || error.message)
       }
-      setOk(`ติดตั้งเมนูแล้ว (${(data as { richMenuId: string }).richMenuId.slice(-6)}) ผู้ป่วยจะเห็นเมนูใหม่เมื่อเปิดแชทครั้งถัดไป`)
+      const d = data as { richMenuId: string; calendar: boolean }
+      setOk(`ติดตั้งเมนูแล้ว (${d.richMenuId.slice(-6)})${d.calendar ? ' ปุ่มจองนัดเปิดปฏิทิน' : ''} ผู้ป่วยจะเห็นเมนูใหม่เมื่อเปิดแชทครั้งถัดไป พนักงานเปลได้เมนูของตัวเองเมื่อเชื่อม LINE`)
     } catch (e) {
       setErr(errMsg(e))
     } finally {
       setBusy(false)
     }
   }
+  const liffUrl = `${location.origin}/liff.html`
   return (
     <section className="panel" style={{ marginTop: 16 }}>
       <h3>เมนู LINE OA (ผู้ดูแลระบบ)</h3>
-      <p className="mut">เมนูรูปภาพด้านล่างแชทของผู้ป่วย กดแล้วส่งคำสั่งเดียวกับที่พิมพ์ เช่น คิวของฉัน เช็คอิน จองนัด</p>
-      <img src="/line/richmenu.jpg" alt="ตัวอย่างเมนู LINE: คิวของฉัน เช็คอิน จองนัด ยืนยันนัด เลื่อนนัด ยกเลิกนัด ช่วยเหลือ"
-        style={{ width: '100%', maxWidth: 420, borderRadius: 12, border: '1px solid var(--line)', margin: '8px 0' }} />
+      <p className="mut">เมนูรูปภาพด้านล่างแชทของผู้ป่วย กดแล้วส่งคำสั่งเดียวกับที่พิมพ์ เช่น คิวของฉัน เช็คอิน จองนัด
+        พนักงานเปลที่เชื่อม LINE จะได้เมนูแยก (งานเปล · เปิดแอป · ช่วยเหลือ)</p>
+      <div className="row" style={{ alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}>
+        <img src="/line/richmenu.jpg" alt="เมนูผู้ป่วย: คิวของฉัน เช็คอิน จองนัด ยืนยันนัด เลื่อนนัด ยกเลิกนัด ช่วยเหลือ"
+          style={{ width: '100%', maxWidth: 420, borderRadius: 12, border: '1px solid var(--line)' }} />
+        <img src="/line/porter-menu.jpg" alt="เมนูพนักงานเปล: งานเปล เปิดแอป ช่วยเหลือ"
+          style={{ width: '100%', maxWidth: 420, borderRadius: 12, border: '1px solid var(--line)' }} />
+      </div>
+
+      <form onSubmit={e => void saveLiff(e)} style={{ margin: '16px 0' }}>
+        <h3 style={{ fontSize: 16 }}>ปฏิทินจองนัดใน LINE (LIFF) {saved ? <span className="chip ok">เปิดใช้</span> : <span className="chip">ยังไม่เปิด</span>}</h3>
+        <p className="mut" style={{ fontSize: 14 }}>
+          สร้าง LIFF app ใน LINE Developers (ช่อง LINE Login ของผู้ให้บริการเดียวกับ OA) ขนาด Full, scope <b>openid</b>,
+          Endpoint URL <code>{liffUrl}</code> แล้วนำ LIFF ID มาใส่ เว้นว่างเพื่อปิด
+        </p>
+        <div className="row">
+          <input aria-label="LIFF ID" placeholder="เช่น 2001234567-AbCdEfGh" value={liffId} onChange={e => setLiffId(e.target.value)} style={{ maxWidth: 280 }} />
+          <button disabled={busy || liffId.trim() === (saved ?? '')}>บันทึก LIFF ID</button>
+        </div>
+      </form>
       <Msg err={err} ok={ok} />
       <button className="pri" disabled={busy} onClick={() => void install()}>{busy ? 'กำลังติดตั้ง…' : 'ติดตั้ง / อัปเดตเมนู LINE'}</button>
     </section>

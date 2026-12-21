@@ -12,6 +12,7 @@
   "dependencies": {
     "@fontsource/figtree": "5.3.1",
     "@fontsource/noto-sans-thai": "5.3.1",
+    "@line/liff": "2.32.1",
     "@supabase/supabase-js": "2.120.1",
     "lucide-react": "1.94.0",
     "react": "^19.1.0",

@@ -112,7 +112,7 @@ values ('00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-0000000
 alter table public.appointments enable trigger appointments_guard;
 select pg_temp.check(private.remind_tomorrow() = 1, 'reminds tomorrow''s appointment');
 select pg_temp.check((select body from public.line_messages where patient_id = '00000000-0000-4000-8000-000000000103' order by id desc limit 1)
-                     like 'เตือนนัดพรุ่งนี้%ยืนยันนัด%', 'reminder asks for confirmation');
+                     like 'เตือนนัดพรุ่งนี้%ยืนยันมาตามนัด%', 'reminder asks for confirmation');
 select pg_temp.check(private.remind_tomorrow() = 0, 'never reminds twice');
 
 -- ---------------- LINE self-service ----------------
@@ -207,6 +207,87 @@ select pg_temp.check(public.line_appt('U00000000000000000000000000000001', jsonb
                      like 'ยกเลิกนัด % แล้ว%', 'cancelled by LINE');
 select pg_temp.check((select status::text || ':' || cancel_reason from public.appointments where id = (select v from t where k = 'c')::uuid)
                      = 'cancelled:ผู้ป่วยยกเลิกทาง LINE', 'cancel reason recorded');
+reset role;
+
+-- ---------------- buttons on cards ----------------
+select pg_temp.check(exists (select 1 from public.line_messages where appointment_id is not null and body like 'นัดหมาย%'),
+                     'a counter booking card carries its appointment');
+insert into t select 'r', id from public.appointments where patient_id = '00000000-0000-4000-8000-000000000103' and appt_date = private.today() + 1;
+select pg_temp.check((select appointment_id::text from public.line_messages where body like 'เตือนนัดพรุ่งนี้%' order by id desc limit 1)
+                     = (select v from t where k = 'r'), 'reminder carries its appointment');
+select pg_temp.check((select string_agg(b ->> 'label', ',') from jsonb_array_elements(private.appt_buttons((select v from t where k = 'r')::uuid)) b)
+                     = 'ยืนยันมาตามนัด,เลื่อนนัด,ยกเลิกนัด', 'reminder buttons: confirm, move, cancel');
+select pg_temp.check(private.appt_buttons((select v from t where k = 'r')::uuid) -> 1 ->> 'data' like 'a=move&x=%', 'no LIFF: move is a chat postback');
+insert into private.app_settings values ('liff_id', '2001234567-AbCdEfGh');
+select pg_temp.check(private.appt_buttons((select v from t where k = 'r')::uuid) -> 1 ->> 'uri'
+                     = 'https://liff.line.me/2001234567-AbCdEfGh?x=' || (select v from t where k = 'r'), 'with LIFF: move opens the calendar');
+-- an appointment more than 2 days away gets no confirm button
+select pg_temp.check((select string_agg(b ->> 'label', ',') from jsonb_array_elements(private.appt_buttons(
+                       (select id from public.appointments where patient_id = '00000000-0000-4000-8000-000000000101' and status = 'booked' limit 1))) b)
+                     = 'เลื่อนนัด,ยกเลิกนัด', 'far appointment: no confirm button');
+select pg_temp.check(private.appt_buttons((select v from t where k = 'c')::uuid) is null, 'cancelled appointment: no buttons');
+
+set role service_role; select pg_temp.as_user(0);
+select pg_temp.check((select buttons from public.line_claim(500) c where c.body like 'เตือนนัดพรุ่งนี้%' order by c.id desc limit 1) -> 0 ->> 'data'
+                     like 'a=confirm&x=%', 'line_claim hands out the buttons');
+reset role;
+
+-- confirm one appointment from its button
+alter table public.appointments disable trigger appointments_guard;
+insert into public.appointments (clinic_id, patient_id, appt_date, appt_time, via)
+values ('00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000104', private.today() + 2, '10:00', 'T');
+alter table public.appointments enable trigger appointments_guard;
+insert into t select 'b', id from public.appointments where patient_id = '00000000-0000-4000-8000-000000000104' and status = 'booked';
+set role service_role; select pg_temp.as_user(0);
+select pg_temp.check(public.line_appt('U00000000000000000000000000000002', jsonb_build_object('a', 'confirm', 'x', (select v from t where k = 'b'))) ->> 'text'
+                     like 'นัดนี้ปิดไปแล้ว%', 'cannot confirm someone else''s appointment');
+select pg_temp.check(public.line_appt('U00000000000000000000000000000001', jsonb_build_object('a', 'confirm', 'x', (select v from t where k = 'b'))) ->> 'text'
+                     like 'ยืนยันนัดแล้ว%10:00 น.', 'confirm button');
+select pg_temp.check((select string_agg(b ->> 'label', ',') from jsonb_array_elements(private.appt_buttons((select v from t where k = 'b')::uuid)) b)
+                     = 'เลื่อนนัด,ยกเลิกนัด', 'confirmed: confirm button gone');
+-- chat booking offers the calendar when LIFF is set
+select pg_temp.check(public.line_appt('U00000000000000000000000000000001', '{"a":"book","p":"00000000-0000-4000-8000-000000000101"}') -> 'link' ->> 'uri'
+                     = 'https://liff.line.me/2001234567-AbCdEfGh?p=00000000-0000-4000-8000-000000000101', 'chat booking links the calendar');
+
+-- ---------------- LIFF calendar ----------------
+select pg_temp.check(public.line_liff('U000000000000000000000000000000ff', '{}') = '{"linked": false}', 'calendar: unlinked user');
+insert into j select 'l0', public.line_liff('U00000000000000000000000000000001', '{}');
+select pg_temp.check((select (v ->> 'patient') is null and jsonb_array_length(v -> 'patients') = 2 and jsonb_array_length(v -> 'days') = 0
+                        and jsonb_array_length(v -> 'appts') >= 2 from j where k = 'l0'), 'calendar: two patients, choose first');
+insert into j select 'l1', public.line_liff('U00000000000000000000000000000001', '{"p":"00000000-0000-4000-8000-000000000101"}');
+select pg_temp.check((select jsonb_array_length(v -> 'days') = (select line_book_days + 1 from public.queue_policy
+                        where clinic_id = '00000000-0000-4000-8000-000000000001') from j where k = 'l1'), 'calendar: every day in range');
+select pg_temp.check((select bool_and(jsonb_array_length(d -> 'free') = 0) from j, jsonb_array_elements(v -> 'days') d
+                       where k = 'l1' and (extract(dow from (d ->> 'd')::date) = 0 or (d ->> 'd')::date = pg_temp.next_dow(3))),
+                     'calendar: Sunday and the closed day have no times');
+select pg_temp.check((select d ->> 'taken' from j, jsonb_array_elements(v -> 'days') d where k = 'l1' and (d ->> 'd')::date = pg_temp.next_dow(1)) = 'true',
+                     'calendar: a day already booked is marked');
+insert into j select 'l2', public.line_liff('U00000000000000000000000000000001', jsonb_build_object('x', (select v from t where k = 'b')));
+select pg_temp.check((select v -> 'move' ->> 'x' = (select v from t where k = 'b') and v ->> 'patient' = '00000000-0000-4000-8000-000000000104'
+                        from j where k = 'l2'), 'calendar: move mode');
+insert into j select 'l3', public.line_liff('U00000000000000000000000000000002', jsonb_build_object('x', (select v from t where k = 'b')));
+select pg_temp.check((select v -> 'move' = 'null' and v ->> 'patient' = '00000000-0000-4000-8000-000000000105' from j where k = 'l3'),
+                     'calendar: someone else''s appointment is ignored');
+select pg_temp.check(public.line_liff_act('U00000000000000000000000000000001', '{"a":"noop"}') ->> 'text' = 'ไม่รู้จักคำสั่งนี้', 'calendar: only booking actions');
+insert into j select 'lb', public.line_liff_act('U00000000000000000000000000000001',
+  (select jsonb_build_object('a', 'move', 'x', (select v from t where k = 'b'), 'd', d ->> 'd', 't', d -> 'free' ->> 0)
+     from j, jsonb_array_elements(v -> 'days') d where k = 'l2' and (d ->> 'd')::date > private.today() + 3
+      and jsonb_array_length(d -> 'free') > 0 order by d ->> 'd' limit 1));
+select pg_temp.check((select v ->> 'text' like 'เลื่อนนัด แล้ว%' and v ? 'appt' from j where k = 'lb'), 'calendar: move');
+select pg_temp.check((select (v ->> 'ok')::boolean from j where k = 'lb'), 'calendar: move reports ok');
+select pg_temp.check(not (public.line_liff_act('U00000000000000000000000000000002', jsonb_build_object('a', 'cancel', 'x', (select v from t where k = 'b'), 'ok', '1')) ->> 'ok')::boolean,
+                     'calendar: failed cancel is not ok');
+select pg_temp.check((select appointment_id::text from public.line_messages where patient_id = '00000000-0000-4000-8000-000000000104' order by id desc limit 1)
+                     = (select v ->> 'appt' from j where k = 'lb'), 'calendar move also lands in the chat as a card');
+reset role;
+set role authenticated; select pg_temp.as_user(2);
+select pg_temp.must_fail($$select public.line_liff('U00000000000000000000000000000001', '{}')$$, '%permission denied%');
+select pg_temp.must_fail($$select public.line_liff_setting('2001234567-AbCdEfGh')$$, '%สิทธิ์%');
+select pg_temp.as_user(1);
+select pg_temp.must_fail($$select public.line_liff_setting('https://liff.line.me/x')$$, '%ไม่ถูกรูปแบบ%');
+select pg_temp.check(public.line_liff_setting(' 2009999999-ZyXwVuTs ') = '2009999999-ZyXwVuTs', 'admin sets the LIFF ID');
+select pg_temp.check(public.line_liff_setting() = '2009999999-ZyXwVuTs', 'admin reads the LIFF ID');
+select pg_temp.check(public.line_liff_setting('') is null, 'admin clears the LIFF ID');
 reset role;
 
 set role authenticated; select pg_temp.as_user(2);

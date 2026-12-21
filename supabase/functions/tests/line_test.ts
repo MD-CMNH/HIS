@@ -1,9 +1,10 @@
 // deno test supabase/functions/tests/line_test.ts
 import { assert, assertEquals, assertMatch } from 'jsr:@std/assert@1'
 import { card, lineApi, plain, retryKey, verifySignature, type FlexMessage, type LineApi, type Message, type Rpc } from '../_shared/line.ts'
-import { imageType, installMenu, MENU_NAME, RICH_MENU } from '../line-richmenu/menu.ts'
+import { imageType, installMenu, MENU_NAME, patientMenu, porterMenu, RICH_MENU } from '../line-richmenu/menu.ts'
 import { handleEvent, HELP } from '../line-webhook/handler.ts'
 import { drain, STAFF_BOX } from '../line-send/sender.ts'
+import { handle, lineVerify } from '../line-liff/liff.ts'
 
 const U = 'U' + 'a'.repeat(32)
 
@@ -22,13 +23,17 @@ function fakeDb(answers: Record<string, unknown>, fail?: string) {
 
 function fakeLine() {
   const replies: Message[][] = []
+  const menus: (string | null)[] = []
   const line: LineApi = {
     reply: (_t, m) => { replies.push(m); return Promise.resolve() },
     push: () => Promise.resolve({ result: 'ok' }),
     displayName: () => Promise.resolve('คุณแม่'),
+    setUserMenu: (_u, name) => { menus.push(name); return Promise.resolve() },
   }
-  return { line, replies }
+  return { line, replies, menus }
 }
+// footer buttons of a flex card
+const footer = (m: Message) => ((m as FlexMessage).contents.footer as { contents: { style: string; action: Record<string, string> }[] } | undefined)?.contents ?? []
 
 const msg = (text: string) => ({ type: 'message', replyToken: 'r', source: { type: 'user', userId: U }, message: { type: 'text', text } })
 
@@ -202,7 +207,7 @@ Deno.test('rich menu: areas tile the image; only small JPEG/PNG accepted', () =>
   const total = RICH_MENU.areas.reduce((a, x) => a + x.bounds.width * x.bounds.height, 0)
   assertEquals(total, RICH_MENU.size.width * RICH_MENU.size.height)
   for (const a of RICH_MENU.areas) assert(a.bounds.x + a.bounds.width <= 2500 && a.bounds.y + a.bounds.height <= 1686)
-  assertEquals(RICH_MENU.areas.map(a => a.action.text), ['คิวของฉัน', 'เช็คอิน', 'จองนัด', 'ยืนยันนัด', 'เลื่อนนัด', 'ยกเลิกนัด', 'ช่วยเหลือ'])
+  assertEquals(RICH_MENU.areas.map(a => a.action.label), ['คิวของฉัน', 'เช็คอิน', 'จองนัด', 'ยืนยันนัด', 'เลื่อนนัด', 'ยกเลิกนัด', 'ช่วยเหลือ'])
   assertEquals(imageType(new Uint8Array([0xff, 0xd8, 0xff, 0, 0, 0, 0, 0])), 'image/jpeg')
   assertEquals(imageType(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 0])), 'image/png')
   assertEquals(imageType(new Uint8Array([0x47, 0x49, 0x46, 0x38, 0, 0, 0, 0])), null)
@@ -258,4 +263,102 @@ Deno.test('sender: staff outbox pushes job buttons with its own claim/mark', asy
   assertEquals(stats.sent, 1)
   assertEquals(seen, ['staff_line_claim', 'staff_line_mark'])
   assertEquals((qr as { items: { action: { label: string } }[] }).items.map(i => i.action.label), ['รับงาน', 'งานเปล'])
+})
+
+Deno.test('card: buttons go in the footer; first of several is the main one; bad links dropped', () => {
+  const m = card('เตือนนัดพรุ่งนี้', undefined, [
+    { label: 'ยืนยันมาตามนัด', data: 'a=confirm&x=1' },
+    { label: 'เลื่อนนัด', uri: 'https://liff.line.me/2001234567-AbCdEfGh?x=1' },
+    { label: 'ยกเลิกนัด', data: 'a=cancel&x=1' },
+    { label: 'แปลก', uri: 'javascript:alert(1)' },
+  ])
+  const f = footer(m)
+  assertEquals(f.map(b => b.action.label), ['ยืนยันมาตามนัด', 'เลื่อนนัด', 'ยกเลิกนัด'])
+  assertEquals(f.map(b => b.style), ['primary', 'secondary', 'secondary'])
+  assertEquals(f[0].action, { type: 'postback', label: 'ยืนยันมาตามนัด', data: 'a=confirm&x=1', displayText: 'ยืนยันมาตามนัด' })
+  assertEquals(f[1].action.type, 'uri')
+  assertEquals(footer(card('ข้อความ')).length, 0)
+})
+
+Deno.test('sender: patient card carries the appointment buttons', async () => {
+  let claimed = false
+  const db: Rpc = {
+    rpc(fn) {
+      if (fn === 'line_claim') {
+        const data = claimed ? [] : [{ id: 5, body: 'เตือนนัดพรุ่งนี้', recipients: [U], buttons: [{ label: 'ยืนยันมาตามนัด', data: 'a=confirm&x=1' }] }]
+        claimed = true
+        return Promise.resolve({ data, error: null })
+      }
+      return Promise.resolve({ data: null, error: null })
+    },
+  }
+  let sent: Message | undefined
+  await drain(db, { push: (_to, m) => { sent = m; return Promise.resolve({ result: 'ok' }) } })
+  assertEquals(footer(sent!).map(b => b.action.data), ['a=confirm&x=1'])
+  assertEquals(sent!.quickReply, undefined)
+})
+
+Deno.test('webhook: chat booking shows the calendar link as a card button', async () => {
+  const { db } = fakeDb({ line_appt: { text: 'จองนัดให้ นาย ก เลือกวัน', options: [{ label: 'จ. 28 ธ.ค. 69', data: 'a=book&d=2026-12-28' }],
+    link: { label: 'เปิดปฏิทินเลือกวัน', uri: 'https://liff.line.me/2001234567-AbCdEfGh?p=1' } } })
+  const { line, replies } = fakeLine()
+  await handleEvent(msg('จองนัด'), db, line)
+  assertEquals(footer(replies[0][0]).map(b => [b.style, b.action.uri]), [['primary', 'https://liff.line.me/2001234567-AbCdEfGh?p=1']])
+  assertEquals(replies[0][0].quickReply?.items.length, 1)
+})
+
+Deno.test('webhook: porter link switches to the porter menu; losing it switches back', async () => {
+  const { line, menus } = fakeLine()
+  await handleEvent(msg('12345678'), fakeDb({ line_link: 'เชื่อม LINE กับบัญชีพนักงาน ก แล้ว\nจะได้รับแจ้งงานเปลทาง LINE นี้' }).db, line)
+  await handleEvent(msg('12345678'), fakeDb({ line_link: 'เชื่อม LINE กับบัญชีพนักงาน พยาบาล แล้ว' }).db, line)
+  await handleEvent(msg('งานเปล'), fakeDb({ line_porter: { text: 'LINE นี้ยังไม่ได้เชื่อมกับบัญชีพนักงานเปล สร้างรหัส' } }).db, line)
+  await handleEvent({ type: 'unfollow', source: { type: 'user', userId: U } }, fakeDb({}).db, line)
+  assertEquals(menus, ['his-porter-menu', null, null])
+})
+
+Deno.test('rich menus: LIFF turns "จองนัด" into a link; porter menu tiles its image', () => {
+  assertEquals(patientMenu('2001234567-AbCdEfGh').areas[2].action, { type: 'uri', label: 'จองนัด', uri: 'https://liff.line.me/2001234567-AbCdEfGh' })
+  const p = porterMenu('https://his.example/#/porter')
+  assertEquals(p.areas.reduce((a, x) => a + x.bounds.width * x.bounds.height, 0), p.size.width * p.size.height)
+  assertEquals(p.areas.map(a => a.action.label), ['งานเปล', 'เปิดแอป', 'ช่วยเหลือ'])
+})
+
+Deno.test('rich menu: a non-default menu is not made the default', async () => {
+  const calls: string[] = []
+  const f = ((url: string, init?: RequestInit) => {
+    calls.push(`${init?.method ?? 'GET'} ${url.replace(/^https:\/\/api(-data)?\.line\.me\/v2\/bot/, '')}`)
+    if (url.endsWith('/richmenu/list')) return Promise.resolve(Response.json({ richmenus: [] }))
+    if (url.endsWith('/richmenu')) return Promise.resolve(Response.json({ richMenuId: 'p' }))
+    return Promise.resolve(new Response('{}'))
+  }) as typeof fetch
+  await installMenu('t', new Uint8Array([0xff, 0xd8, 0xff, 1, 2, 3, 4, 5]), f, porterMenu('https://x'), false)
+  assertEquals(calls, ['GET /richmenu/list', 'POST /richmenu', 'POST /richmenu/p/content'])
+})
+
+Deno.test('liff: identity comes only from a verified LINE token; only known keys pass', async () => {
+  const { db, calls } = fakeDb({ line_liff_config: '2001234567-AbCdEfGh', line_liff: { linked: true }, line_liff_act: { text: 'เลื่อนนัด แล้ว' } })
+  const seen: string[] = []
+  const verify = (tok: string, ch: string) => { seen.push(ch); return Promise.resolve(tok === 'good' ? U : null) }
+  const post = (body: unknown) => new Request('https://x/line-liff', { method: 'POST', body: JSON.stringify(body) })
+  assertEquals((await handle(new Request('https://x/line-liff'), db, verify)).body, { liffId: '2001234567-AbCdEfGh' })
+  assertEquals((await handle(post({ op: 'data' }), db, verify)).status, 401)
+  assertEquals((await handle(post({ idToken: 'bad', op: 'data' }), db, verify)).status, 401)
+  const r = await handle(post({ idToken: 'good', op: 'act', args: { a: 'move', x: 'id1', d: '2026-12-28', t: '09:00', p_user: 'Uevil', evil: 1 } }), db, verify)
+  assertEquals(r, { status: 200, body: { text: 'เลื่อนนัด แล้ว' } })
+  assertEquals(seen, ['2001234567', '2001234567'])
+  assertEquals(calls.at(-1), ['line_liff_act', { p_user: U, p_args: { a: 'move', x: 'id1', d: '2026-12-28', t: '09:00' } }])
+  await handle(post({ idToken: 'good', args: { p: 'pid' } }), db, verify)
+  assertEquals(calls.at(-1), ['line_liff', { p_user: U, p_args: { p: 'pid' } }])
+  // no LIFF app set: the calendar is closed
+  assertEquals((await handle(new Request('https://x/line-liff'), fakeDb({}).db, verify)).status, 503)
+})
+
+Deno.test('liff: token check insists on our channel and a real user id', async () => {
+  const f = (body: unknown, ok = true) => (() => Promise.resolve(Response.json(body, { status: ok ? 200 : 400 }))) as unknown as typeof fetch
+  const exp = Math.floor(Date.now() / 1000) + 600
+  assertEquals(await lineVerify(f({ sub: U, aud: '200', exp }))('t', '200'), U)
+  assertEquals(await lineVerify(f({ sub: U, aud: '999', exp }))('t', '200'), null)
+  assertEquals(await lineVerify(f({ sub: 'x', aud: '200', exp }))('t', '200'), null)
+  assertEquals(await lineVerify(f({ sub: U, aud: '200', exp: 1 }))('t', '200'), null)
+  assertEquals(await lineVerify(f({ error: 'invalid' }, false))('t', '200'), null)
 })

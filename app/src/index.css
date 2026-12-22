@@ -404,6 +404,17 @@ button.chip{cursor:pointer;min-height:34px;font-size:14px}
 .cc-more input{width:110px;min-height:44px}
 @media (max-width:760px){.cc-g{grid-template-columns:1fr}.cc-g>b,.cc-g>.mut{padding-top:6px}}
 
+/* SOAP quick picks (doctor) */
+.soap{margin-top:16px}
+.soap .half{grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr))}
+.soap-box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}
+.soap .cc-g{grid-template-columns:110px 1fr;border-top:1px solid var(--line);padding-top:6px;margin-top:6px}
+.soap .cc-g>b .mut{display:block;font-weight:400;font-size:13px}
+.soap>.cc-g{border:0;margin-bottom:8px}
+.soap button.link{min-height:44px}
+.soap select{width:auto;min-height:44px}
+@media (max-width:760px){.soap .cc-g{grid-template-columns:1fr}.soap .cc-g.sys{grid-template-columns:96px 1fr}.soap .cc-g.sys>b{padding-top:12px;overflow-wrap:anywhere}}
+
 /* referral letter */
 .refpaper{font-size:15px;line-height:1.6}
 .refpaper h1{margin-top:12px}

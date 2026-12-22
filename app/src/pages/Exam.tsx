@@ -9,6 +9,8 @@ import { Charges } from '../components/Charges'
 import { CertSection } from '../components/Certs'
 import { ReferralSection } from '../components/Referrals'
 import { OrderSection } from '../components/Orders'
+import { dxLine, SoapNote, type Soap } from '../components/SoapNote'
+import { dxItem } from '../lib/soap'
 import type { Alert, QueueRow, Rx } from '../lib/types'
 
 export default function Exam() {
@@ -24,7 +26,7 @@ export default function Exam() {
 
 function ExamForm({ v, onDone }: { v: QueueRow; onDone: (m: string) => void }) {
   const { icd, drugs } = useApp()
-  const [soap, setSoap] = useState({ s: v.soap_s ?? '', o: v.soap_o ?? '', a: v.soap_a ?? '', p: v.soap_p ?? '' })
+  const [soap, setSoap] = useState<Soap>({ s: v.soap_s ?? '', o: v.soap_o ?? '', a: v.soap_a ?? '', p: v.soap_p ?? '' })
   const [dx, setDx] = useState<string[]>([])
   const [dxIn, setDxIn] = useState('')
   const [rx, setRx] = useState<Rx[]>([])
@@ -39,22 +41,60 @@ function ExamForm({ v, onDone }: { v: QueueRow; onDone: (m: string) => void }) {
   }, [v.id])
   useEffect(() => { void load() }, [load])
 
-  const saveSoap = async () => {
-    const { error } = await supabase.from('visits')
-      .update({ soap_s: soap.s || null, soap_o: soap.o || null, soap_a: soap.a || null, soap_p: soap.p || null }).eq('id', v.id)
+  // Taps and typing are saved shortly after; saves go one at a time so an old one never lands last
+  const latest = useRef(soap)
+  const dirty = useRef(false)
+  const timer = useRef<number | undefined>(undefined)
+  const chain = useRef<Promise<boolean>>(Promise.resolve(true))
+  const saveSoap = useCallback(() => {
+    clearTimeout(timer.current)
+    chain.current = chain.current.then(async () => {
+      if (!dirty.current) return true
+      dirty.current = false
+      const x = latest.current
+      const { error } = await supabase.from('visits')
+        .update({ soap_s: x.s || null, soap_o: x.o || null, soap_a: x.a || null, soap_p: x.p || null }).eq('id', v.id)
+      if (error) { dirty.current = true; setErr('บันทึก SOAP ไม่สำเร็จ: ' + errMsg(error)); return false }
+      return true
+    })
+    return chain.current
+  }, [v.id])
+  const change = (k: keyof Soap, f: (t: string) => string) => {
+    const t = f(latest.current[k])
+    if (t === latest.current[k]) return
+    latest.current = { ...latest.current, [k]: t }
+    dirty.current = true
+    setSoap(latest.current)
+    clearTimeout(timer.current)
+    timer.current = window.setTimeout(() => void saveSoap(), 800)
+  }
+  useEffect(() => {
+    let live = true
+    // the queue row can be a few seconds old: start from what is stored now
+    void supabase.from('visits').select('soap_s, soap_o, soap_a, soap_p').eq('id', v.id).maybeSingle().then(({ data }) => {
+      if (!live || !data || dirty.current) return
+      const n = { s: data.soap_s ?? '', o: data.soap_o ?? '', a: data.soap_a ?? '', p: data.soap_p ?? '' }
+      latest.current = n
+      setSoap(n)
+    })
+    // switching to another patient keeps what was just tapped
+    return () => { live = false; if (dirty.current) void saveSoap() }
+  }, [v.id, saveSoap])
+
+  const setDxCode = async (code: string, on: boolean) => {
+    const { error } = on
+      ? await supabase.from('visit_diagnoses').insert({ visit_id: v.id, icd_code: code })
+      : await supabase.from('visit_diagnoses').delete().eq('visit_id', v.id).eq('icd_code', code)
     if (error) { setErr(errMsg(error)); return false }
+    setErr('')
+    change('a', a => dxLine(a, dxItem(code, icd.find(i => i.code === code)?.name), on))
+    void load()
     return true
   }
-
   const addDx = async () => {
     const code = dxIn.split(' ')[0].trim().toUpperCase()
     if (!icd.some(i => i.code === code)) { setErr('ไม่พบรหัส ICD-10 นี้ในรายการ'); return }
-    const { error } = await supabase.from('visit_diagnoses').insert({ visit_id: v.id, icd_code: code })
-    if (error) setErr(errMsg(error)); else { setErr(''); setDxIn(''); void load() }
-  }
-  const delDx = async (code: string) => {
-    const { error } = await supabase.from('visit_diagnoses').delete().eq('visit_id', v.id).eq('icd_code', code)
-    if (error) setErr(errMsg(error)); else void load()
+    if (await setDxCode(code, true)) setDxIn('')
   }
   const delRx = async (id: number) => {
     const { error } = await supabase.from('prescriptions').delete().eq('id', id)
@@ -82,20 +122,13 @@ function ExamForm({ v, onDone }: { v: QueueRow; onDone: (m: string) => void }) {
         <PatientRecord patientId={v.patient_id} currentVisitId={v.id} />
       </details>
 
-      <h3 style={{ marginTop: 16 }}>บันทึกการตรวจ (SOAP)</h3>
-      <div className="half">
-        {(['s', 'o', 'a', 'p'] as const).map(k => (
-          <label key={k}>{{ s: 'S อาการ', o: 'O ตรวจร่างกาย', a: 'A การประเมิน', p: 'P แผนการรักษา' }[k]}
-            <textarea value={soap[k]} onChange={e => setSoap(x => ({ ...x, [k]: e.target.value }))} onBlur={saveSoap} />
-          </label>
-        ))}
-      </div>
+      <SoapNote v={v} soap={soap} onChange={(k, t) => change(k, () => t)} onBlur={() => void saveSoap()} dx={dx} onDx={(c, on) => void setDxCode(c, on)} />
 
       <h3 style={{ marginTop: 16 }}>การวินิจฉัย (ICD-10)</h3>
       <div className="chips">
         {dx.map(c => (
           <span key={c} className="chip">{c} {icd.find(i => i.code === c)?.name}
-            <button className="x" aria-label={'ลบ ' + c} onClick={() => delDx(c)}>×</button></span>
+            <button className="x" aria-label={'ลบ ' + c} onClick={() => void setDxCode(c, false)}>×</button></span>
         ))}
       </div>
       <div className="row">

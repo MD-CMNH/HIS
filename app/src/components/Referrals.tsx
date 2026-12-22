@@ -122,8 +122,8 @@ function ReferralForm({ patientId, visitId, onIssued, onCancel }: {
       const fill = {
         doctor_license: (lic.data as { license_no: string | null } | null)?.license_no ?? '',
         meds: (meds.data ?? []).map(m => name(m.drug_id as number)).join(', '),
-        history: [v?.chief_complaint, v?.soap_s].filter(Boolean).join('\n'),
-        findings: [vit, v?.soap_o].filter(Boolean).join('\n'),
+        history: [v?.chief_complaint && v.soap_s?.includes(v.chief_complaint) ? '' : v?.chief_complaint, v?.soap_s].filter(Boolean).join('\n'),
+        findings: [vit, vit ? v?.soap_o?.replace(/^V\/S: .*\n?/m, '') : v?.soap_o].filter(Boolean).join('\n'),
         diagnosis: v?.visit_diagnoses.map(d => `${d.icd10?.name ?? ''} (${d.icd_code})`).join(', ') ?? '',
         treatment: [v?.soap_p, rx.length && 'ยาที่สั่งครั้งนี้: ' + rx.join('; ')].filter(Boolean).join('\n'),
       }

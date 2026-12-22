@@ -6,6 +6,7 @@ import { bkkToday, errMsg, rxLabel, thDate, thDateTime } from '../lib/util'
 import { Msg } from './common'
 import type { Rx } from '../lib/types'
 import { CertSection } from './Certs'
+import { ReferralSection } from './Referrals'
 import { OrderHistory } from './Orders'
 
 // A patient's past visits (vitals, SOAP, diagnoses, drugs, doctor) and
@@ -117,6 +118,7 @@ export default function PatientRecord({ patientId, currentVisitId }: { patientId
 
   const past = visits.filter(v => v.id !== currentVisitId)
   const live = docs.filter(d => !d.removed_at)
+  const openVisit = currentVisitId ?? visits.find(v => v.visit_date === bkkToday() && v.status !== 'done')?.id
   const upload = can('reception', 'nurse', 'doctor', 'physio', 'radiology')
   const docsOf = (visitId: string) => live.filter(d => d.visit_id === visitId)
   const doctorOf = (v: PastVisit) => {
@@ -130,7 +132,7 @@ export default function PatientRecord({ patientId, currentVisitId }: { patientId
         <button aria-pressed={tab === 'history'} onClick={() => setTab('history')}>ประวัติการรักษา{loaded ? ` (${past.length})` : ''}</button>
         <button aria-pressed={tab === 'docs'} onClick={() => setTab('docs')}><Paperclip size={16} aria-hidden="true" /> เอกสาร{loaded ? ` (${live.length})` : ''}</button>
         <button aria-pressed={tab === 'orders'} onClick={() => setTab('orders')}><Activity size={16} aria-hidden="true" /> กายภาพ / เอกซเรย์</button>
-        <button aria-pressed={tab === 'certs'} onClick={() => setTab('certs')}><FileBadge size={16} aria-hidden="true" /> ใบรับรองแพทย์</button>
+        <button aria-pressed={tab === 'certs'} onClick={() => setTab('certs')}><FileBadge size={16} aria-hidden="true" /> ใบรับรอง / ใบส่งตัว</button>
       </div>
       <Msg err={err} />
 
@@ -186,7 +188,12 @@ export default function PatientRecord({ patientId, currentVisitId }: { patientId
       </>}
 
       {tab === 'orders' && <OrderHistory patientId={patientId} />}
-      {tab === 'certs' && <CertSection patientId={patientId} defaultVisitId={currentVisitId ?? visits.find(v => v.visit_date === bkkToday() && v.status !== 'done')?.id} />}
+      {tab === 'certs' && <>
+        <h4>ใบรับรองแพทย์</h4>
+        <CertSection patientId={patientId} defaultVisitId={openVisit} />
+        <h4>ใบส่งตัว</h4>
+        <ReferralSection patientId={patientId} defaultVisitId={openVisit} />
+      </>}
 
       {view && <Lightbox doc={view} url={urls[view.path]} by={names[view.uploaded_by]}
         canRemove={view.uploaded_by === staff.user_id || can('doctor')} onRemove={() => void remove(view)} onClose={() => setView(null)} />}

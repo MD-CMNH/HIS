@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { FileBadge, Printer, X } from 'lucide-react'
+import { FileBadge } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useApp } from '../lib/app'
 import { bkkDay, bkkToday, errMsg, thDateTime } from '../lib/util'
 import { ageTh, docForCert } from '../lib/patientId'
+import { longDate, PrintPaper } from './PrintPaper'
 import { Msg } from './common'
-import type { Clinic, Patient } from '../lib/types'
+import type { Patient } from '../lib/types'
 
 // Medical certificates: the doctor fills the form, the server numbers it
 // (MCyy-nnnnn) and copies the doctor's name and licence; the paper is
@@ -26,7 +27,6 @@ export const CERT_KIND_TH = { general: 'ทั่วไป / ลาป่วย'
 const FIVE = 'โรคเรื้อน วัณโรคในระยะอันตราย โรคเท้าช้างในระยะปรากฏอาการเป็นที่รังเกียจแก่สังคม การติดยาเสพติดให้โทษ และโรคพิษสุราเรื้อรัง'
 const OPINIONS = ['ควรพักรักษาตัว', 'สามารถทำงานได้ตามปกติ', 'สุขภาพร่างกายแข็งแรง ไม่เป็นอุปสรรคต่อการทำงาน', 'ได้มารับการตรวจรักษาจริง']
 
-const longDate = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString('th-TH', { day: 'numeric', month: 'long', year: 'numeric' })
 const days = (a: string, b: string) => Math.round((new Date(b).getTime() - new Date(a).getTime()) / 86400000) + 1
 
 /** Certificates of a patient (or one visit), with issue / reprint / cancel. */
@@ -173,94 +173,47 @@ function CertForm({ patientId, visitId, onIssued, onCancel }: {
 
 export function CertPrint({ cert: c, onClose }: { cert: Cert; onClose: () => void }) {
   const [p, setP] = useState<Patient | null>(null)
-  const [clinic, setClinic] = useState<Clinic | null>(null)
-  const [err, setErr] = useState('')
-  const [no, setNo] = useState(c.printed_count + 1) // number the next print will carry
-  const [go, setGo] = useState(false)
-  useEffect(() => {
-    void Promise.all([
-      supabase.from('patients').select('*').eq('id', c.patient_id).single(),
-      supabase.from('clinics').select('*').single(),
-    ]).then(([a, b]) => { setP(a.data as Patient); setClinic(b.data as Clinic) })
-  }, [c.patient_id])
-
-  const doPrint = async () => {
-    const { data, error } = await supabase.rpc('cert_printed', { p_id: c.id })
-    if (error) { setErr(errMsg(error)); return }
-    setNo(data as number); setGo(true) // render with the right number, then print
-  }
-  useEffect(() => {
-    if (!go) return
-    window.print()
-    setGo(false); setNo(n => n + 1)
-  }, [go])
-  const copy = no > 1
+  useEffect(() => { void supabase.from('patients').select('*').eq('id', c.patient_id).single().then(({ data }) => setP(data as Patient)) }, [c.patient_id])
   const fit = c.kind !== 'general'
-
   return (
-    <div className="certmodal" role="dialog" aria-modal="true" aria-label={'ใบรับรองแพทย์ ' + c.cert_no}>
-      <style>{`@media print{@page{size:A4;margin:14mm}
-        body *{visibility:hidden!important}
-        .certpaper,.certpaper *{visibility:visible!important}
-        .certpaper{position:absolute;left:0;top:0;width:100%;box-shadow:none!important;margin:0!important}
-        .kticket{display:none!important}}`}</style>
-      <div className="certbar">
-        <b>ใบรับรองแพทย์ {c.cert_no}</b>
-        <span className="row">
-          {!c.voided_at && <button className="pri" onClick={() => void doPrint()} disabled={!p}><Printer size={18} aria-hidden="true" /> พิมพ์{copy ? ' (สำเนา)' : ''}</button>}
-          <button onClick={onClose} aria-label="ปิด"><X size={20} /></button>
-        </span>
-      </div>
-      <Msg err={err} />
-      {p && (
-        <article className="certpaper">
-          {c.voided_at && <div className="cert-void">ยกเลิก</div>}
-          <header className="cert-head">
-            <div>
-              <b className="cert-clinic">{clinic?.name}</b>
-              {clinic?.legal_name && clinic.legal_name !== clinic.name && <div>{clinic.legal_name}</div>}
-              {clinic?.address && <div>{clinic.address}</div>}
-              <div>{[clinic?.phone && 'โทร ' + clinic.phone, clinic?.license_no && 'ใบอนุญาตสถานพยาบาลเลขที่ ' + clinic.license_no].filter(Boolean).join(' · ')}</div>
-            </div>
-            <div className="cert-no">เลขที่ {c.cert_no}{copy && <div className="cert-copy">สำเนา</div>}</div>
-          </header>
-          <h1>ใบรับรองแพทย์</h1>
-          {c.kind === 'driving' && <p className="cert-sub">ประกอบการขอใบอนุญาตขับรถ</p>}
-          {c.kind === 'work' && <p className="cert-sub">ตรวจสุขภาพ</p>}
+    <PrintPaper title="ใบรับรองแพทย์" no={c.cert_no} printed={c.printed_count} voided={!!c.voided_at} ready={!!p} onClose={onClose}
+      count={() => supabase.rpc('cert_printed', { p_id: c.id })}>
+      {p && <>
+        <h1>ใบรับรองแพทย์</h1>
+        {c.kind === 'driving' && <p className="cert-sub">ประกอบการขอใบอนุญาตขับรถ</p>}
+        {c.kind === 'work' && <p className="cert-sub">ตรวจสุขภาพ</p>}
 
-          {fit && <>
-            <h2>ส่วนที่ 1 ของผู้ขอรับใบรับรองสุขภาพ</h2>
-            <p>ข้าพเจ้า <u>{p.full_name}</u> {docForCert(p)[0]} <u>{docForCert(p)[1]}</u>{c.address ? <> ที่อยู่ <u>{c.address}</u></> : null}</p>
-            <p>ขอรับรองว่าข้อมูลสุขภาพที่แจ้งต่อแพทย์เป็นความจริง: {c.history || 'ไม่มีโรคประจำตัว'}</p>
-            <p className="cert-sign">ลงชื่อ ........................................ ผู้ขอรับใบรับรองสุขภาพ</p>
-            <h2>ส่วนที่ 2 ของแพทย์</h2>
-          </>}
+        {fit && <>
+          <h2>ส่วนที่ 1 ของผู้ขอรับใบรับรองสุขภาพ</h2>
+          <p>ข้าพเจ้า <u>{p.full_name}</u> {docForCert(p)[0]} <u>{docForCert(p)[1]}</u>{c.address ? <> ที่อยู่ <u>{c.address}</u></> : null}</p>
+          <p>ขอรับรองว่าข้อมูลสุขภาพที่แจ้งต่อแพทย์เป็นความจริง: {c.history || 'ไม่มีโรคประจำตัว'}</p>
+          <p className="cert-sign">ลงชื่อ ........................................ ผู้ขอรับใบรับรองสุขภาพ</p>
+          <h2>ส่วนที่ 2 ของแพทย์</h2>
+        </>}
 
-          <p>ข้าพเจ้า <u>{c.doctor_name}</u> ใบอนุญาตประกอบวิชาชีพเวชกรรมเลขที่ <u>{c.doctor_license}</u></p>
-          <p>ได้ทำการตรวจร่างกาย <u>{p.full_name}</u>{!fit && p.id_type !== 'none' && <> {docForCert(p)[0]} <u>{docForCert(p)[1]}</u></>} อายุ <u>{ageTh(p)}</u> ปี
-            HN {p.hn} เมื่อวันที่ <u>{longDate(c.exam_date)}</u></p>
-          {(c.weight || c.height || c.sys || c.pulse) && (
-            <p>{[c.weight && `น้ำหนัก ${c.weight} กก.`, c.height && `ส่วนสูง ${c.height} ซม.`,
-              c.sys && `ความดันโลหิต ${c.sys}/${c.dia ?? '-'} มม.ปรอท`, c.pulse && `ชีพจร ${c.pulse} ครั้ง/นาที`].filter(Boolean).join('  ')}</p>
-          )}
-          {c.findings && <p><b>ผลการตรวจ:</b> {c.findings}</p>}
-          {c.diagnosis && <p><b>การวินิจฉัย:</b> {c.diagnosis}</p>}
-          {c.opinion && <p><b>ความเห็นแพทย์:</b> {c.opinion}</p>}
-          {c.rest_from && c.rest_to && (
-            <p>สมควรหยุดพักรักษาตัวตั้งแต่วันที่ <u>{longDate(c.rest_from)}</u> ถึงวันที่ <u>{longDate(c.rest_to)}</u> รวม <u>{days(c.rest_from, c.rest_to)}</u> วัน</p>
-          )}
-          {fit && c.no_listed_disease && (
-            <p>ขอรับรองว่าบุคคลดังกล่าวไม่ปรากฏอาการของ{FIVE}{c.kind === 'driving' ? ' และไม่มีอาการหรือโรคที่เป็นอุปสรรคต่อการขับขี่' : ''}</p>
-          )}
-          <div className="cert-signdoc">
-            <p>ลงชื่อ ........................................ แพทย์ผู้ตรวจ</p>
-            <p>( {c.doctor_name} )</p>
-            <p>ออกให้ ณ วันที่ {longDate(bkkDay(c.issued_at))}</p>
-          </div>
-          {fit && <p className="cert-foot">ใบรับรองแพทย์ฉบับนี้ให้ใช้ได้ 1 เดือนนับแต่วันที่ตรวจร่างกาย</p>}
-          {copy && <p className="cert-foot">สำเนา · พิมพ์ครั้งที่ {no}</p>}
-        </article>
-      )}
-    </div>
+        <p>ข้าพเจ้า <u>{c.doctor_name}</u> ใบอนุญาตประกอบวิชาชีพเวชกรรมเลขที่ <u>{c.doctor_license}</u></p>
+        <p>ได้ทำการตรวจร่างกาย <u>{p.full_name}</u>{!fit && p.id_type !== 'none' && <> {docForCert(p)[0]} <u>{docForCert(p)[1]}</u></>} อายุ <u>{ageTh(p)}</u> ปี
+          HN {p.hn} เมื่อวันที่ <u>{longDate(c.exam_date)}</u></p>
+        {(c.weight || c.height || c.sys || c.pulse) && (
+          <p>{[c.weight && `น้ำหนัก ${c.weight} กก.`, c.height && `ส่วนสูง ${c.height} ซม.`,
+            c.sys && `ความดันโลหิต ${c.sys}/${c.dia ?? '-'} มม.ปรอท`, c.pulse && `ชีพจร ${c.pulse} ครั้ง/นาที`].filter(Boolean).join('  ')}</p>
+        )}
+        {c.findings && <p><b>ผลการตรวจ:</b> {c.findings}</p>}
+        {c.diagnosis && <p><b>การวินิจฉัย:</b> {c.diagnosis}</p>}
+        {c.opinion && <p><b>ความเห็นแพทย์:</b> {c.opinion}</p>}
+        {c.rest_from && c.rest_to && (
+          <p>สมควรหยุดพักรักษาตัวตั้งแต่วันที่ <u>{longDate(c.rest_from)}</u> ถึงวันที่ <u>{longDate(c.rest_to)}</u> รวม <u>{days(c.rest_from, c.rest_to)}</u> วัน</p>
+        )}
+        {fit && c.no_listed_disease && (
+          <p>ขอรับรองว่าบุคคลดังกล่าวไม่ปรากฏอาการของ{FIVE}{c.kind === 'driving' ? ' และไม่มีอาการหรือโรคที่เป็นอุปสรรคต่อการขับขี่' : ''}</p>
+        )}
+        <div className="cert-signdoc">
+          <p>ลงชื่อ ........................................ แพทย์ผู้ตรวจ</p>
+          <p>( {c.doctor_name} )</p>
+          <p>ออกให้ ณ วันที่ {longDate(bkkDay(c.issued_at))}</p>
+        </div>
+        {fit && <p className="cert-foot">ใบรับรองแพทย์ฉบับนี้ให้ใช้ได้ 1 เดือนนับแต่วันที่ตรวจร่างกาย</p>}
+      </>}
+    </PrintPaper>
   )
 }

@@ -6,6 +6,7 @@ import { bkkToday, cidOk, errMsg, RIGHTS_TH, STATUS_TH, thDate, thDateTime, thDa
 const PRINT_KEY = 'his.counter.print'
 import { ageTh, docArgs, docBadge, docError, docText, emptyDoc, patientFilter, type IdDoc } from '../lib/patientId'
 import { DobField, IdDocEditor, IdDocFields } from '../components/IdDocFields'
+import { TicketPaper } from '../components/TicketPaper'
 import { Msg, PatientBanner } from '../components/common'
 import { Barcode } from '../components/Barcode'
 import LineLinks from '../components/LineLinks'
@@ -165,12 +166,8 @@ function PatientDetail({ p, onChange }: { p: Patient; onChange: (p: Patient) => 
           <button onClick={() => window.print()}>พิมพ์บัตรคิว</button>
         </div>
       )}
-      {ticket && <>
-        <style>{`@media print{@page{size:80mm auto;margin:3mm}
-          body *{visibility:hidden!important}
-          .kticket,.kticket *{visibility:visible!important}
-          .kticket{display:block!important;position:fixed;left:0;top:0;width:74mm}}`}</style>
-        <div className="kticket" aria-hidden="true">
+      {ticket && (
+        <TicketPaper>
           {clinic && <div className="t-clinic">{clinic}</div>}
           <div className="t-label">บัตรคิว</div>
           <div className="t-no">{ticket.queue_no}</div>
@@ -179,8 +176,8 @@ function PatientDetail({ p, onChange }: { p: Patient; onChange: (p: Patient) => 
           <div>HN {p.hn}</div>
           <div className="t-at">{thDateTime(ticket.status_at)}</div>
           <div className="t-foot">โปรดรอเรียกหมายเลขบนจอ</div>
-        </div>
-      </>}
+        </TicketPaper>
+      )}
       <Msg err={err} ok={ok} />
       <PatientRecord patientId={p.id} />
       <LineLinks patientId={p.id} />

@@ -7,6 +7,7 @@ import PatientRecord from '../components/PatientRecord'
 import { BookForm } from '../components/Booking'
 import { Charges } from '../components/Charges'
 import { CertSection } from '../components/Certs'
+import { ReferralSection } from '../components/Referrals'
 import { OrderSection } from '../components/Orders'
 import type { Alert, QueueRow, Rx } from '../lib/types'
 
@@ -127,6 +128,8 @@ function ExamForm({ v, onDone }: { v: QueueRow; onDone: (m: string) => void }) {
       <OrderSection patientId={v.patient_id} visitId={v.id} />
       <h3 style={{ marginTop: 16 }}>ใบรับรองแพทย์</h3>
       <CertSection patientId={v.patient_id} visitId={v.id} />
+      <h3 style={{ marginTop: 16 }}>ใบส่งตัว</h3>
+      <ReferralSection patientId={v.patient_id} visitId={v.id} />
       <FollowUp v={v} />
 
       <Msg err={err} />

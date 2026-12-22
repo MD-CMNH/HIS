@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { BellRing, Delete, IdCard, Printer } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { errMsg } from '../lib/util'
+import { TicketPaper } from '../components/TicketPaper'
 import { cidUsable } from '../lib/patientId'
 import { KIOSK_PRINT_KEY, KIOSK_VOICE_KEY, type KioskResult } from '../lib/screen'
 import { hush, say, spellQueue } from '../lib/speak'
@@ -162,10 +163,6 @@ export default function Kiosk({ clinic, onHold }: { clinic?: string; onHold?: ()
 
   return (
     <div className="kiosk" onPointerDown={bump}>
-      <style>{`@media print{@page{size:80mm auto;margin:3mm}
-        body *{visibility:hidden!important}
-        .kticket,.kticket *{visibility:visible!important}
-        .kticket{display:block!important;position:fixed;left:0;top:0;width:74mm}}`}</style>
       {corner}
       <header className="k-head">
         <b>{clinic || res?.clinic || 'คลินิก'}</b>
@@ -243,7 +240,7 @@ export default function Kiosk({ clinic, onHold }: { clinic?: string; onHold?: ()
       )}
 
       {res && (
-        <div className="kticket" aria-hidden="true">
+        <TicketPaper>
           <div className="t-clinic">{res.clinic}</div>
           <div className="t-label">บัตรคิว</div>
           <div className="t-no">{res.queue_no}</div>
@@ -251,7 +248,7 @@ export default function Kiosk({ clinic, onHold }: { clinic?: string; onHold?: ()
           <div>ก่อนหน้า {res.ahead} คน</div>
           <div className="t-at">{res.at}</div>
           <div className="t-foot">โปรดรอเรียกหมายเลขบนจอ</div>
-        </div>
+        </TicketPaper>
       )}
     </div>
   )

@@ -392,3 +392,14 @@ button.chip{cursor:pointer;min-height:34px;font-size:14px}
 .trend .k.pb{background:var(--amb)}.trend .k.pa{background:var(--ok)}
 .ofiles .row{margin-bottom:10px}
 .dept-list .item{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left}
+
+/* chief complaint quick picks (triage) */
+.cc h3{margin-top:0}
+.cc-g{display:grid;grid-template-columns:150px 1fr;gap:4px 12px;align-items:start}
+.cc-g>b,.cc-g>.mut{padding-top:15px;font-size:14px}
+.cc .chips{gap:8px}
+.cc button.chip{min-height:44px;font-size:15px;padding:4px 14px}
+.cc .chip.hint{border-style:dashed;border-color:var(--pri);text-align:left;border-radius:12px;white-space:normal}
+.cc-more{background:var(--pri-soft);border-radius:12px;padding:6px 12px;margin:8px 0}
+.cc-more input{width:110px;min-height:44px}
+@media (max-width:760px){.cc-g{grid-template-columns:1fr}.cc-g>b,.cc-g>.mut{padding-top:6px}}

@@ -2,6 +2,8 @@ import { useState, type FormEvent } from 'react'
 import { supabase } from '../lib/supabase'
 import { errMsg, ESI_TH } from '../lib/util'
 import { CallButton, Msg, PatientBanner, usePicked, VisitList } from '../components/common'
+import { ComplaintPicker } from '../components/ComplaintPicker'
+import { complaintFlags, noPicks, type Picks } from '../lib/complaint'
 import type { QueueRow } from '../lib/types'
 
 export default function Triage() {
@@ -28,6 +30,7 @@ function TriageForm({ v, onDone }: { v: QueueRow; onDone: (m: string) => void })
     o.cc = v.chief_complaint ?? ''
     return o
   })
+  const [picks, setPicks] = useState<Picks>(noPicks)
   const [err, setErr] = useState('')
   const [ok, setOk] = useState('')
   const set = (k: string, x: string) => setF(o => ({ ...o, [k]: x }))
@@ -41,6 +44,8 @@ function TriageForm({ v, onDone }: { v: QueueRow; onDone: (m: string) => void })
   if (pu != null && (pu > 130 || pu < 45)) flags.push('ชีพจรผิดปกติ')
   if (te != null && te >= 39.5) flags.push('ไข้สูง')
   if (rr != null && (rr > 28 || rr < 10)) flags.push('อัตราหายใจผิดปกติ')
+  const cc = complaintFlags(picks)
+  flags.push(...cc.red)
 
   const save = async (send: boolean, e?: FormEvent) => {
     e?.preventDefault()
@@ -59,7 +64,8 @@ function TriageForm({ v, onDone }: { v: QueueRow; onDone: (m: string) => void })
       <PatientBanner patientId={v.patient_id} context="triage" visit={v} />
       <CallButton v={v} />
       <div className="panel" style={{ marginTop: 12 }}>
-        <label>อาการสำคัญ<textarea value={f.cc} onChange={e => set('cc', e.target.value)} required /></label>
+        <ComplaintPicker v={v} text={f.cc} onText={t => set('cc', t)} picks={picks} onPicks={setPicks} />
+        {cc.askOnset && <div className="alert info"><b>ถามเวลาที่เริ่มเป็น</b>ถ้าเพิ่งเป็นทันทีภายใน 24 ชั่วโมง อาจเป็นโรคหลอดเลือดสมอง</div>}
         <div className="g" style={{ marginTop: 8 }}>
           {FIELDS.map(([k, l, step]) => (
             <label key={k}>{l}<input type="number" step={step} inputMode="decimal" value={f[k]} onChange={e => set(k, e.target.value)} /></label>

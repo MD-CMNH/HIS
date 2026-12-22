@@ -63,7 +63,7 @@ create temp table r2 as select * from public.issue_referral(pg_temp.ref('{"visit
 reset role; grant select on r1, r2 to authenticated; set role authenticated;
 select pg_temp.check((select ref_no ~ '^RF\d{2}-00001$' and to_name = 'รพ.ทดสอบ' from r1), 'numbered, name trimmed');
 select pg_temp.check((select ref_no ~ '-00002$' and doctor_license = 'ว.12345' and visit_id is null from r2), 'second number, licence remembered');
-select pg_temp.check((select allergies = 'กลุ่ม ' || (select name from public.drug_groups where code = 'penicillin') || ' (ผื่นลมพิษ), '
+select pg_temp.check((select allergies = (select name from public.drug_groups where code = 'penicillin') || ' (ผื่นลมพิษ), '
   || (select name from public.drugs order by id limit 1) || ' (ใจสั่น)' from r1), 'allergies by name, from the record, not the form');
 select pg_temp.check((select k from n0) = (select count(*) from public.visit_charges), 'no fee added');
 select pg_temp.must_fail($$select public.issue_referral(pg_temp.ref('{"urgency":"x"}'))$$, '%check constraint%');

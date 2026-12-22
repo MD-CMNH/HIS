@@ -454,6 +454,10 @@ button.chip{cursor:pointer;min-height:34px;font-size:14px}
 .pn-figs figure svg{display:block;height:96mm;margin:0 auto}
 .pn-figs .pn-small svg{height:40mm}
 .pn-figs text{font:700 13px sans-serif;fill:#333}
+.pn-figs text.pn-lv{font:600 9px 'Noto Sans Thai',sans-serif}
+.pn-figs.pn-brain{padding-top:2mm}
+.pn-figs.pn-brain figure svg{height:36mm}
+.pn-bar .pn-pick{flex:1 1 100%;order:1}.pn-bar .pn-pick label{flex:none}
 .pn-soap{flex:1;display:flex;flex-direction:column;min-height:0}
 .pn-soap section{position:relative;flex:3;border-bottom:.2mm solid #888}
 .pn-soap .pn-O{flex:4}.pn-soap .pn-A{flex:2}

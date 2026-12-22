@@ -7,16 +7,20 @@ import { useApp } from '../lib/app'
 import { ageTh } from '../lib/patientId'
 import { errMsg, thDate } from '../lib/util'
 import { Msg } from './common'
+import { Brain, Spine } from './NoteFigures'
 import { OrderFiles } from './PatientRecord'
 import type { Patient } from '../lib/types'
 
 // A4 sheet for doctors who write and draw by hand. The patient's details are
 // printed on it, and its QR opens the upload page of the same visit.
 
-const LAYOUT_TH = { free: 'โล่ง วาดได้เต็มที่', body: 'มีรูปร่างกาย', soap: 'แบ่งช่อง S O A P' } as const
+const LAYOUT_TH = { free: 'โล่ง วาดได้เต็มที่', body: 'มีรูปประกอบ', soap: 'แบ่งช่อง S O A P' } as const
 const PAPER_TH = { dots: 'จุดจาง ๆ', lines: 'เส้นบรรทัด', none: 'ไม่มีลาย' } as const
+const FIG_TH = { body: 'ร่างกาย', head: 'ศีรษะ / Reflex', spine: 'กระดูกสันหลัง', brain: 'สมอง' } as const
+type Fig = keyof typeof FIG_TH
 type Layout = keyof typeof LAYOUT_TH
 type Paper = keyof typeof PAPER_TH
+const ALL_FIGS = Object.keys(FIG_TH) as Fig[]
 const KEY = 'his.noteForm' // this device's last choice
 
 interface Data {
@@ -125,7 +129,7 @@ function Reflex() {
   )
 }
 
-function Sheet({ d, layout, paper, n, of, url }: { d: Data; layout: Layout; paper: Paper; n: number; of: number; url: string }) {
+function Sheet({ d, layout, figs, paper, n, of, url }: { d: Data; layout: Layout; figs: Fig[]; paper: Paper; n: number; of: number; url: string }) {
   const { p, v } = d
   const x = (t: number | null) => t ?? '....'
   return (
@@ -146,7 +150,14 @@ function Sheet({ d, layout, paper, n, of, url }: { d: Data; layout: Layout; pape
       {layout === 'soap' && n === 1
         ? <div className="pn-soap">{['S', 'O', 'A', 'P'].map(k => <section key={k} className={'pn-' + k}><Guide paper={paper} id={`g${k}`} /><b>{k}</b></section>)}</div>
         : <div className="pn-area"><Guide paper={paper} id={`g${n}`} />
-            {layout === 'body' && n === 1 && <div className="pn-figs"><Body /><Body back /><div><HeadTop /><Reflex /></div></div>}
+            {layout === 'body' && n === 1 && <>
+              <div className="pn-figs">
+                {figs.includes('body') && <><Body /><Body back /></>}
+                {figs.includes('head') && <div><HeadTop /><Reflex /></div>}
+                {figs.includes('spine') && <Spine />}
+              </div>
+              {figs.includes('brain') && <Brain />}
+            </>}
           </div>}
       <footer>
         <span>Dx ...............................................................................</span>
@@ -160,11 +171,11 @@ function NotePrint({ visitId, onClose }: { visitId: string; onClose: () => void 
   const { drugs, groups } = useApp()
   const [d, setD] = useState<Data | null>(null)
   const [err, setErr] = useState('')
-  const [o, setO] = useState<{ layout: Layout; paper: Paper; sheets: number }>(() => {
+  const [o, setO] = useState<{ layout: Layout; paper: Paper; sheets: number; figs: Fig[] }>(() => {
     try {
       const x = JSON.parse(localStorage.getItem(KEY) ?? '{}')
-      return { layout: x.layout in LAYOUT_TH ? x.layout : 'free', paper: x.paper in PAPER_TH ? x.paper : 'dots', sheets: 1 }
-    } catch { return { layout: 'free', paper: 'dots', sheets: 1 } }
+      return { layout: x.layout in LAYOUT_TH ? x.layout : 'free', paper: x.paper in PAPER_TH ? x.paper : 'dots', sheets: 1, figs: Array.isArray(x.figs) ? x.figs : ALL_FIGS }
+    } catch { return { layout: 'free', paper: 'dots', sheets: 1, figs: ALL_FIGS } }
   })
   const set = (x: Partial<typeof o>) => { const n = { ...o, ...x }; localStorage.setItem(KEY, JSON.stringify(n)); setO(n) }
 
@@ -205,13 +216,17 @@ function NotePrint({ visitId, onClose }: { visitId: string; onClose: () => void 
         <label>แบบ<select value={o.layout} onChange={e => set({ layout: e.target.value as Layout })}>{Object.entries(LAYOUT_TH).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></label>
         <label>ลายกระดาษ<select value={o.paper} onChange={e => set({ paper: e.target.value as Paper })}>{Object.entries(PAPER_TH).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></label>
         <label>จำนวนแผ่น<select value={o.sheets} onChange={e => set({ sheets: Number(e.target.value) })}>{[1, 2, 3].map(n => <option key={n}>{n}</option>)}</select></label>
+        {o.layout === 'body' && <div className="row pn-pick" role="group" aria-label="รูปที่จะพิมพ์">
+          {ALL_FIGS.map(k => <label key={k} className="radio"><input type="checkbox" checked={o.figs.includes(k)}
+            onChange={e => set({ figs: ALL_FIGS.filter(x => x === k ? e.target.checked : o.figs.includes(x)) })} />{FIG_TH[k]}</label>)}
+        </div>}
         <span className="row">
           <button className="pri" disabled={!d} onClick={() => window.print()}><Printer size={18} aria-hidden="true" /> พิมพ์</button>
           <button onClick={onClose} aria-label="ปิด"><X size={20} /></button>
         </span>
       </div>
       <Msg err={err} />
-      {d && Array.from({ length: o.sheets }, (_, i) => <Sheet key={i} d={d} layout={o.layout} paper={o.paper} n={i + 1} of={o.sheets} url={url} />)}
+      {d && Array.from({ length: o.sheets }, (_, i) => <Sheet key={i} d={d} layout={o.layout} figs={o.figs} paper={o.paper} n={i + 1} of={o.sheets} url={url} />)}
     </div>,
     document.body,
   )

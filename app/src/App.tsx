@@ -26,6 +26,7 @@ import DeptPage from './pages/Dept'
 import Kiosk from './pages/Kiosk'
 import KioskSetup from './pages/KioskSetup'
 import Screens from './pages/Screens'
+import NoteScan from './pages/NoteScan'
 import KioskCalls from './components/KioskCalls'
 
 interface Tab { id: string; label: string; icon: LucideIcon; roles: Role[]; group: Group; count?: VisitStatus; el: () => ReactElement }
@@ -109,6 +110,9 @@ function Shell() {
     return <Kiosk clinic={staff.clinics?.name} onHold={() => go('kiosk')} />
   }
 
+  // the QR on a printed progress note opens this page for its visit
+  const note = can('reception', 'nurse', 'doctor') ? /^note\/([0-9a-f-]{36})$/.exec(hash)?.[1] : undefined
+
   return (
     <div className="app">
       <aside className="side">
@@ -127,7 +131,7 @@ function Shell() {
             return (
               <Fragment key={t.id}>
               {head && <div className="grp" role="presentation">{GROUP_TH[t.group]}</div>}
-              <button aria-current={t.id === cur.id} onClick={() => go(t.id)}>
+              <button aria-current={!note && t.id === cur.id} onClick={() => go(t.id)}>
                 <Icon size={18} aria-hidden="true" />
                 <span>{t.label}</span>
                 {n > 0 && <span className="n" aria-label={`${n} ราย`}>{n}</span>}
@@ -141,10 +145,10 @@ function Shell() {
         </button>
       </aside>
       <main className="shell">
-        <h1 className="pagetitle">{cur.label}</h1>
+        <h1 className="pagetitle">{note ? 'เก็บใบ Progress note' : cur.label}</h1>
         {queueErr && <div className="alert hard">โหลดคิวไม่ได้: {queueErr}</div>}
         {can('reception', 'nurse') && <KioskCalls />}
-        {cur.el()}
+        {note ? <NoteScan key={note} visitId={note} /> : cur.el()}
       </main>
     </div>
   )

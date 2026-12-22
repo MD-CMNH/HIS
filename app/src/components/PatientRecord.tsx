@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Activity, Camera, FileBadge, FileText, Paperclip, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import { BUCKET, uploadDoc } from '../lib/docs'
 import { useApp } from '../lib/app'
 import { bkkToday, errMsg, rxLabel, thDate, thDateTime } from '../lib/util'
 import { Msg } from './common'
@@ -12,7 +13,6 @@ import { OrderHistory } from './Orders'
 // A patient's past visits (vitals, SOAP, diagnoses, drugs, doctor) and
 // scanned documents (handwritten notes, certificates, outside results…).
 
-const BUCKET = 'patient-docs'
 export const DOC_KIND_TH = {
   handwritten: 'บันทึกแพทย์ (เขียนมือ)',
   cert: 'ใบรับรองแพทย์',
@@ -38,30 +38,6 @@ interface PastVisit {
   visit_diagnoses: { icd_code: string }[]
   prescriptions: Pick<Rx, 'drug_id' | 'dose' | 'freq' | 'meal' | 'days' | 'qty'>[]
   visit_status_log: { status: string; by: string | null; at: string }[]
-}
-
-const MAX_SIDE = 2400 // px; handwriting stays legible, files stay small
-
-// Phone photos are large: scale them down and save as JPEG. PDFs and small
-// images are kept as they are.
-async function prepare(f: File): Promise<{ blob: Blob; mime: string; ext: string }> {
-  if (f.type === 'application/pdf') return { blob: f, mime: f.type, ext: 'pdf' }
-  if (!f.type.startsWith('image/')) throw new Error(`${f.name}: รองรับเฉพาะรูปภาพและ PDF`)
-  let bmp: ImageBitmap
-  try { bmp = await createImageBitmap(f) } catch { throw new Error(`${f.name}: เปิดไฟล์รูปนี้ไม่ได้ (ลองถ่ายใหม่เป็น JPEG)`) }
-  const scale = Math.min(1, MAX_SIDE / Math.max(bmp.width, bmp.height))
-  if (scale === 1 && f.size < 1.5e6 && ['image/jpeg', 'image/png', 'image/webp'].includes(f.type)) {
-    bmp.close()
-    return { blob: f, mime: f.type, ext: f.type.split('/')[1].replace('jpeg', 'jpg') }
-  }
-  const c = document.createElement('canvas')
-  c.width = Math.round(bmp.width * scale); c.height = Math.round(bmp.height * scale)
-  const g = c.getContext('2d')!
-  g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height)
-  g.drawImage(bmp, 0, 0, c.width, c.height); bmp.close()
-  const blob = await new Promise<Blob | null>(r => c.toBlob(r, 'image/jpeg', 0.85))
-  if (!blob) throw new Error(`${f.name}: แปลงรูปไม่สำเร็จ`)
-  return { blob, mime: 'image/jpeg', ext: 'jpg' }
 }
 
 export default function PatientRecord({ patientId, currentVisitId }: { patientId: string; currentVisitId?: string }) {
@@ -242,16 +218,7 @@ function Upload({ patientId, clinicId, visits, defaultVisit, onDone }: {
     for (const f of Array.from(files)) {
       setBusy(`กำลังอัปโหลด ${n + 1}/${files.length}…`)
       try {
-        const { blob, mime, ext } = await prepare(f)
-        if (blob.size > 20 * 1024 * 1024) throw new Error(`${f.name}: ไฟล์ใหญ่เกิน 20 MB`)
-        const path = `${clinicId}/${patientId}/${crypto.randomUUID()}.${ext}`
-        const up = await supabase.storage.from(BUCKET).upload(path, blob, { contentType: mime, upsert: false })
-        if (up.error) throw up.error
-        const { error } = await supabase.from('patient_documents').insert({
-          clinic_id: clinicId, patient_id: patientId, visit_id: visit || null, kind,
-          title: title.trim() || null, doc_date: date, path, mime, size_bytes: blob.size,
-        })
-        if (error) throw error
+        await uploadDoc(f, { clinic_id: clinicId, patient_id: patientId, visit_id: visit || null, kind, title: title.trim() || null, doc_date: date })
         n++
       } catch (e) { setErr(errMsg(e)); break }
     }
@@ -309,9 +276,9 @@ function Lightbox({ doc: d, url, by, canRemove, onRemove, onClose }: {
   )
 }
 
-/** Images / PDFs that belong to one department order (e.g. X-ray films), with upload. */
-export function OrderFiles({ patientId, orderId, visitId, kind, canUpload }: {
-  patientId: string; orderId: string; visitId: string | null; kind: Kind; canUpload: boolean
+/** Images / PDFs of one department order (e.g. X-ray films), or without an order those of one kind in a visit, with upload. */
+export function OrderFiles({ patientId, orderId, visitId, kind, canUpload, docDate, camera = 'ถ่ายรูปฟิล์ม / จอ', hint = 'ไฟล์ DICOM ให้ export เป็น JPEG จากเครื่องก่อน' }: {
+  patientId: string; orderId: string | null; visitId: string | null; kind: Kind; canUpload: boolean; camera?: string; hint?: string; docDate?: string
 }) {
   const { staff, can } = useApp()
   const [docs, setDocs] = useState<Doc[]>([])
@@ -322,8 +289,8 @@ export function OrderFiles({ patientId, orderId, visitId, kind, canUpload }: {
   const cam = useRef<HTMLInputElement>(null), pick = useRef<HTMLInputElement>(null)
 
   const load = useCallback(async () => {
-    const { data, error } = await supabase.from('patient_documents').select('*').eq('order_id', orderId)
-      .is('removed_at', null).order('uploaded_at')
+    const all = supabase.from('patient_documents').select('*').is('removed_at', null)
+    const { data, error } = await (orderId ? all.eq('order_id', orderId) : all.eq('visit_id', visitId ?? '').eq('kind', kind)).order('uploaded_at')
     if (error) { setErr(errMsg(error)); return }
     const ds = data as Doc[]
     setDocs(ds)
@@ -332,7 +299,7 @@ export function OrderFiles({ patientId, orderId, visitId, kind, canUpload }: {
       const r = await supabase.storage.from(BUCKET).createSignedUrls(imgs, 900)
       setUrls(Object.fromEntries((r.data ?? []).filter(x => x.signedUrl && x.path).map(x => [x.path as string, x.signedUrl as string])))
     }
-  }, [orderId])
+  }, [orderId, visitId, kind])
   useEffect(() => { void load() }, [load])
 
   const send = async (files: FileList | null) => {
@@ -342,16 +309,7 @@ export function OrderFiles({ patientId, orderId, visitId, kind, canUpload }: {
     for (const f of Array.from(files)) {
       setBusy(`กำลังอัปโหลด ${++i}/${files.length}…`)
       try {
-        const { blob, mime, ext } = await prepare(f)
-        if (blob.size > 20 * 1024 * 1024) throw new Error(`${f.name}: ไฟล์ใหญ่เกิน 20 MB`)
-        const path = `${staff.clinic_id}/${patientId}/${crypto.randomUUID()}.${ext}`
-        const up = await supabase.storage.from(BUCKET).upload(path, blob, { contentType: mime, upsert: false })
-        if (up.error) throw up.error
-        const { error } = await supabase.from('patient_documents').insert({
-          clinic_id: staff.clinic_id, patient_id: patientId, visit_id: visitId, order_id: orderId, kind,
-          doc_date: bkkToday(), path, mime, size_bytes: blob.size,
-        })
-        if (error) throw error
+        await uploadDoc(f, { clinic_id: staff.clinic_id, patient_id: patientId, visit_id: visitId, order_id: orderId, kind, doc_date: docDate })
       } catch (e) { setErr(errMsg(e)); break }
     }
     setBusy('')
@@ -380,9 +338,9 @@ export function OrderFiles({ patientId, orderId, visitId, kind, canUpload }: {
     <div className="ofiles">
       {canUpload && (
         <div className="row">
-          <button className="pri" disabled={!!busy} onClick={() => cam.current?.click()}><Camera size={18} aria-hidden="true" /> ถ่ายรูปฟิล์ม / จอ</button>
+          <button className="pri" disabled={!!busy} onClick={() => cam.current?.click()}><Camera size={18} aria-hidden="true" /> {camera}</button>
           <button disabled={!!busy} onClick={() => pick.current?.click()}><Paperclip size={18} aria-hidden="true" /> เลือกไฟล์ (JPEG / PNG / PDF)</button>
-          <span className="mut">{busy || 'ไฟล์ DICOM ให้ export เป็น JPEG จากเครื่องก่อน'}</span>
+          <span className="mut">{busy || hint}</span>
           <input ref={cam} type="file" accept="image/*" capture="environment" hidden onChange={e => void send(e.target.files)} />
           <input ref={pick} type="file" accept="image/jpeg,image/png,image/webp,application/pdf" multiple hidden onChange={e => void send(e.target.files)} />
         </div>

@@ -2,17 +2,18 @@ import { useState, type FormEvent } from 'react'
 import { supabase } from '../lib/supabase'
 import { errMsg, ESI_TH } from '../lib/util'
 import { CallButton, Msg, PatientBanner, usePicked, VisitList } from '../components/common'
+import { NotePrintButton } from '../components/ProgressNote'
 import { ComplaintPicker } from '../components/ComplaintPicker'
 import { complaintFlags, noPicks, type Picks } from '../lib/complaint'
 import type { QueueRow } from '../lib/types'
 
 export default function Triage() {
   const { v, pick } = usePicked('triage')
-  const [done, setDone] = useState('')
+  const [done, setDone] = useState<{ m: string; id: string } | null>(null)
   return (
     <div className="two">
-      <div><h2>รอซักประวัติ</h2><VisitList status="triage" selected={v?.id ?? null} onSelect={r => { pick(r); setDone('') }} /></div>
-      <div>{v ? <TriageForm key={v.id} v={v} onDone={setDone} /> : done ? <Msg ok={done} /> : <p className="mut">เลือกผู้ป่วยจากรายการ</p>}</div>
+      <div><h2>รอซักประวัติ</h2><VisitList status="triage" selected={v?.id ?? null} onSelect={r => { pick(r); setDone(null) }} /></div>
+      <div>{v ? <TriageForm key={v.id} v={v} onDone={setDone} /> : done ? <><Msg ok={done.m} /><NotePrintButton visitId={done.id} /></> : <p className="mut">เลือกผู้ป่วยจากรายการ</p>}</div>
     </div>
   )
 }
@@ -22,7 +23,7 @@ const FIELDS = [
   ['temp', 'อุณหภูมิ °C', '0.1'], ['rr', 'หายใจ /นาที', '1'], ['spo2', 'SpO₂ %', '1'],
 ] as const
 
-function TriageForm({ v, onDone }: { v: QueueRow; onDone: (m: string) => void }) {
+function TriageForm({ v, onDone }: { v: QueueRow; onDone: (d: { m: string; id: string }) => void }) {
   const [f, setF] = useState<Record<string, string>>(() => {
     const o: Record<string, string> = {}
     for (const [k] of FIELDS) o[k] = v[k] == null ? '' : String(v[k])
@@ -56,7 +57,7 @@ function TriageForm({ v, onDone }: { v: QueueRow; onDone: (m: string) => void })
       ...(send ? { status: 'doctor' as const } : {}),
     }
     const { error } = await supabase.from('visits').update(row).eq('id', v.id)
-    if (error) setErr(errMsg(error)); else if (send) onDone(`ส่ง ${v.queue_no} พบแพทย์แล้ว`); else setOk('บันทึกแล้ว')
+    if (error) setErr(errMsg(error)); else if (send) onDone({ m: `ส่ง ${v.queue_no} พบแพทย์แล้ว`, id: v.id }); else setOk('บันทึกแล้ว')
   }
 
   return (

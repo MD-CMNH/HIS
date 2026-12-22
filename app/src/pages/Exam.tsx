@@ -11,6 +11,7 @@ import { ReferralSection } from '../components/Referrals'
 import { OrderSection } from '../components/Orders'
 import { dxLine, SoapNote, type Soap } from '../components/SoapNote'
 import { dxItem } from '../lib/soap'
+import { NoteSection } from '../components/ProgressNote'
 import type { Alert, QueueRow, Rx } from '../lib/types'
 
 export default function Exam() {
@@ -122,6 +123,7 @@ function ExamForm({ v, onDone }: { v: QueueRow; onDone: (m: string) => void }) {
         <PatientRecord patientId={v.patient_id} currentVisitId={v.id} />
       </details>
 
+      <NoteSection visitId={v.id} patientId={v.patient_id} />
       <SoapNote v={v} soap={soap} onChange={(k, t) => change(k, () => t)} onBlur={() => void saveSoap()} dx={dx} onDx={(c, on) => void setDxCode(c, on)} />
 
       <h3 style={{ marginTop: 16 }}>การวินิจฉัย (ICD-10)</h3>

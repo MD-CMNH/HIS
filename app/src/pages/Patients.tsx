@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { supabase } from '../lib/supabase'
 import { useApp } from '../lib/app'
-import { age, bkkToday, cidOk, errMsg, RIGHTS_TH, STATUS_TH, thDateTime, thDay } from '../lib/util'
+import { bkkToday, cidOk, errMsg, RIGHTS_TH, STATUS_TH, thDate, thDateTime, thDay } from '../lib/util'
 
 const PRINT_KEY = 'his.counter.print'
+import { ageTh, docArgs, docBadge, docError, docText, emptyDoc, patientFilter, type IdDoc } from '../lib/patientId'
+import { DobField, IdDocEditor, IdDocFields } from '../components/IdDocFields'
 import { Msg, PatientBanner } from '../components/common'
 import { Barcode } from '../components/Barcode'
 import LineLinks from '../components/LineLinks'
@@ -30,17 +32,17 @@ export default function Patients() {
 
   const search = async (e?: FormEvent) => {
     e?.preventDefault()
-    const s = q.trim().replace(/[%,()]/g, '')
+    const s = q.replace(/[\s-]/g, ''), filter = patientFilter(q)
     setMiss('')
-    if (!s) { setRows([]); return }
+    if (!filter) { setRows([]); return }
     const { data, error } = await supabase.from('patients').select('*')
-      .or(`hn.eq.${s.padStart(6, '0')},cid.eq.${s},full_name.ilike.%${s}%,phone.eq.${s}`).limit(30)
+      .or(filter).limit(30)
     if (error) { setErr(errMsg(error)); return }
     const list = data as Patient[]
     setErr(''); setRows(list)
     // a scanned HN or ID card gives one exact match: open it straight away
     if (list.length === 1) { setSel(list[0]); setMode('view') }
-    if (!list.length && /^\d{13}$/.test(s) && cidOk(s)) setMiss(s)
+    if (!list.length && (cidOk(s) || /^[067]\d{12}$/.test(s))) setMiss(s)
     box.current?.select()
   }
 
@@ -48,7 +50,7 @@ export default function Patients() {
     <div className="two">
       <div>
         <form onSubmit={search} className="row">
-          <label style={{ flex: 1 }}>ค้นหา HN / เลขบัตร / ชื่อ / โทร <kbd>F2</kbd>
+          <label style={{ flex: 1 }}>ค้นหา HN / เลขบัตร / พาสปอร์ต / ชื่อ / โทร <kbd>F2</kbd>
             <input ref={box} value={q} onChange={e => setQ(e.target.value)} autoFocus
               placeholder="พิมพ์ หรือสแกนบาร์โค้ด HN" />
           </label>
@@ -67,7 +69,7 @@ export default function Patients() {
               onClick={() => { setSel(p); setMode('view') }}>
               <span className="q">{p.hn}</span>
               <span><b>{p.full_name}</b></span>
-              <span className="mut">{age(p.dob)} ปี · {RIGHTS_TH[p.rights]}</span>
+              <span className="mut">{ageTh(p)} ปี · {RIGHTS_TH[p.rights]}{docBadge(p) && ' · ' + docBadge(p)}</span>
             </button>
           ))}
         </div>
@@ -75,16 +77,18 @@ export default function Patients() {
           <button style={{ marginTop: 12, width: '100%' }} onClick={() => { setMode('new'); setSel(null) }}>+ ลงทะเบียนผู้ป่วยใหม่</button>}
       </div>
       <div>
-        {mode === 'new' && <Register key={miss} cid={miss} onDone={p => { setSel(p); setMode('view'); setRows([p]); setMiss('') }} />}
-        {mode === 'view' && sel && <PatientDetail key={sel.id} p={sel} />}
+        {mode === 'new' && <Register key={miss} cid={miss} onDone={p => { setSel(p); setMode('view'); setRows([p]); setMiss('') }}
+          onUse={p => { setSel(p); setMode('view'); setRows([p]); setMiss('') }} />}
+        {mode === 'view' && sel && <PatientDetail key={sel.id} p={sel} onChange={p => { setSel(p); setRows(r => r.map(x => x.id === p.id ? p : x)) }} />}
         {mode === 'view' && !sel && <p className="mut">ค้นหาผู้ป่วยก่อนออกคิวหรือนัด เพื่อไม่ให้มีเวชระเบียนซ้ำ</p>}
       </div>
     </div>
   )
 }
 
-function PatientDetail({ p }: { p: Patient }) {
+function PatientDetail({ p, onChange }: { p: Patient; onChange: (p: Patient) => void }) {
   const { can } = useApp()
+  const [editId, setEditId] = useState(false)
   const [ticket, setTicket] = useState<Visit | null>(null)
   const [appts, setAppts] = useState<Appointment[]>([])
   const [moving, setMoving] = useState<string | null>(null)
@@ -138,7 +142,12 @@ function PatientDetail({ p }: { p: Patient }) {
 
   return (
     <>
-      <PatientBanner patientId={p.id} context="registration" />
+      <PatientBanner key={`${p.id_type}${p.cid}${p.passport_no}${p.dob}`} patientId={p.id} context="registration" />
+      <div className="row">
+        <span className="mut">{docText(p)}</span>
+        {front && !editId && <button className={p.id_type === 'none' ? '' : 'link'} onClick={() => setEditId(true)}>{p.id_type === 'none' ? 'เพิ่มเอกสาร' : 'แก้ไขเอกสาร'}</button>}
+      </div>
+      {editId && <IdDocEditor p={p} onCancel={() => setEditId(false)} onDone={n => { setEditId(false); setOk('บันทึกเอกสารแล้ว'); onChange(n) }} />}
       {reception && (
         <div className="row">
           <button className="pri" onClick={() => void issue()}>ออกคิว Walk-in <kbd>F4</kbd></button>
@@ -201,28 +210,37 @@ function PatientDetail({ p }: { p: Patient }) {
 
 interface AllergyIn { agent: string; reaction: string }
 
-function Register({ cid = '', onDone }: { cid?: string; onDone: (p: Patient) => void }) {
+function Register({ cid = '', onDone, onUse }: { cid?: string; onDone: (p: Patient) => void; onUse: (p: Patient) => void }) {
   const { drugs, groups } = useApp()
-  const [f, setF] = useState({ cid, full_name: '', dob: '', sex: 'F', phone: '', rights: 'cash', line_name: '', line_proxy: false })
+  const [f, setF] = useState({ full_name: '', dob: '', dob_year_only: false, sex: 'F', phone: '', rights: 'cash', line_name: '', line_proxy: false })
   const [status, setStatus] = useState<'' | 'none' | 'yes'>('')
   const [al, setAl] = useState<AllergyIn[]>([{ agent: '', reaction: '' }])
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const set = (k: string, v: string | boolean) => setF(x => ({ ...x, [k]: v }))
-  const cidBad = f.cid.length === 13 && !cidOk(f.cid)
+  const [doc, setDoc] = useState<IdDoc>(() => emptyDoc(cid))
+  const [dups, setDups] = useState<Patient[]>([])
+  // any edit to the identity fields needs a fresh duplicate check
+  useEffect(() => setDups([]), [f.full_name, f.dob, f.phone])
 
-  const submit = async (e: FormEvent) => {
-    e.preventDefault()
-    if (!cidOk(f.cid)) { setErr('เลขบัตรประชาชนไม่ถูกต้อง'); return }
+  const submit = async (e: FormEvent | null, notDuplicate = false) => {
+    e?.preventDefault()
+    const bad = docError(doc) || (f.dob ? '' : 'กรอกวันเกิดหรือปีเกิด')
+    if (bad) { setErr(bad); return }
     if (!status) { setErr('ต้องถามและบันทึกประวัติแพ้ยาทุกครั้ง'); return }
     const list = al.filter(a => a.agent && a.reaction.trim())
     if (status === 'yes' && !list.length) { setErr('ระบุยาที่แพ้และอาการอย่างน้อย 1 รายการ'); return }
     setBusy(true); setErr('')
     const { data, error } = await supabase.rpc('register_patient', {
-      p_cid: f.cid, p_full_name: f.full_name, p_dob: f.dob, p_sex: f.sex, p_phone: f.phone || null,
+      ...docArgs(doc), p_full_name: f.full_name, p_dob: f.dob, p_sex: f.sex, p_phone: f.phone || null,
       p_rights: f.rights, p_allergy_status: status, p_allergies: status === 'yes' ? list : [],
       p_line_name: f.line_name || null, p_line_proxy: f.line_proxy,
+      p_dob_year_only: f.dob_year_only, p_not_duplicate: notDuplicate,
     })
+    if (error?.message.startsWith('DUPLICATE')) {
+      const r = await supabase.rpc('patient_duplicates', { p_full_name: f.full_name, p_dob: f.dob, p_dob_year_only: f.dob_year_only, p_phone: f.phone || null })
+      setDups((r.data ?? []) as Patient[])
+    }
     setBusy(false)
     if (error) setErr(errMsg(error)); else onDone(data as Patient)
   }
@@ -230,19 +248,18 @@ function Register({ cid = '', onDone }: { cid?: string; onDone: (p: Patient) => 
   return (
     <form onSubmit={submit} className="panel">
       <h2>ลงทะเบียนผู้ป่วยใหม่</h2>
+      <IdDocFields d={doc} onChange={setDoc} />
       <div className="g">
-        <label>เลขบัตรประชาชน 13 หลัก
-          <input inputMode="numeric" maxLength={13} value={f.cid} onChange={e => set('cid', e.target.value.replace(/\D/g, ''))} required aria-invalid={cidBad} />
-          {cidBad && <span className="err">เลขไม่ถูกต้อง</span>}
-        </label>
         <label>ชื่อ-สกุล<input value={f.full_name} onChange={e => set('full_name', e.target.value)} required /></label>
-        <label>วันเกิด<input type="date" value={f.dob} max={bkkToday()} onChange={e => set('dob', e.target.value)} required /></label>
+        <DobField dob={f.dob} yearOnly={f.dob_year_only} onChange={(dob, dob_year_only) => setF(x => ({ ...x, dob, dob_year_only }))} />
         <label>เพศ<select value={f.sex} onChange={e => set('sex', e.target.value)}><option value="F">หญิง</option><option value="M">ชาย</option></select></label>
         <label>โทรศัพท์<input inputMode="tel" value={f.phone} onChange={e => set('phone', e.target.value)} /></label>
         <label>สิทธิการรักษา
           <select value={f.rights} onChange={e => set('rights', e.target.value)}>
             {Object.entries(RIGHTS_TH).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
+          {f.rights !== 'cash' && (doc.id_type === 'none' || doc.id_type === 'passport') &&
+            <span className="mut">การเบิกสิทธินี้มักต้องใช้เลข 13 หลัก ตรวจสิทธิก่อนรับบริการ</span>}
         </label>
       </div>
 
@@ -274,7 +291,19 @@ function Register({ cid = '', onDone }: { cid?: string; onDone: (p: Patient) => 
       </fieldset>
 
       <Msg err={err} />
-      <button className="pri" disabled={busy} style={{ marginTop: 12 }}>{busy ? 'กำลังบันทึก…' : 'บันทึกและออก HN'}</button>
+      {dups.length > 0 && (
+        <div className="panel" style={{ marginTop: 12 }}>
+          <b>เป็นคนเดียวกันหรือไม่</b>
+          {dups.map(p => (
+            <div key={p.id} className="row" style={{ marginTop: 8 }}>
+              <span><b>HN {p.hn} {p.full_name}</b> <span className="mut">{p.dob_year_only ? `เกิดปี ${Number(p.dob.slice(0, 4)) + 543}` : `เกิด ${thDate(p.dob)}`}{p.phone ? ` · โทร ${p.phone}` : ''} · {docText(p)}</span></span>
+              <button type="button" className="mint" onClick={() => onUse(p)}>คนเดียวกัน ใช้ HN นี้</button>
+            </div>
+          ))}
+          <button type="button" style={{ marginTop: 12 }} disabled={busy} onClick={() => void submit(null, true)}>คนละคน ออก HN ใหม่</button>
+        </div>
+      )}
+      {!dups.length && <button className="pri" disabled={busy} style={{ marginTop: 12 }}>{busy ? 'กำลังบันทึก…' : 'บันทึกและออก HN'}</button>}
     </form>
   )
 }

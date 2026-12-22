@@ -40,11 +40,14 @@ export function errMsg(e: unknown): string {
   const m = (e as { message?: string })?.message ?? String(e)
   if (m.includes('cid_check')) return 'เลขบัตรประชาชนไม่ถูกต้อง'
   if (m.includes('patients_clinic_id_cid_key')) return 'มีผู้ป่วยเลขบัตรนี้ในระบบแล้ว ให้ค้นหาแทนการลงทะเบียนใหม่'
+  if (m.includes('patients_passport_key')) return 'มีผู้ป่วยพาสปอร์ตเลขนี้ในระบบแล้ว ให้ค้นหาแทนการลงทะเบียนใหม่'
+  if (m.includes('patients_passport_check')) return 'เลขพาสปอร์ตหรือประเทศไม่ถูกต้อง'
+  if (m.includes('no_id_reason_check')) return 'เลือกเหตุผลที่ไม่มีเอกสาร'
   if (m.includes('appointments_one_booked_per_day')) return 'ผู้ป่วยมีนัดในวันนั้นแล้ว'
   if (m.includes('visits_one_open_per_day')) return 'ผู้ป่วยมีคิวที่ยังไม่เสร็จในวันนี้แล้ว'
   if (m.includes('Invalid login credentials')) return 'อีเมลหรือรหัสผ่านไม่ถูกต้อง'
   if (m.includes('Failed to fetch')) return 'เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ตรวจสอบอินเทอร์เน็ต'
-  return m.replace(/^(HARD_STOP|NEED_REASON): /, '')
+  return m.replace(/^(HARD_STOP|NEED_REASON|DUPLICATE): /, '')
 }
 
 // Thai national ID checksum (same rule as private.cid_ok in the database)

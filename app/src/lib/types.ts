@@ -12,18 +12,34 @@ export interface Staff {
   clinics: { name: string; consult_fee: number } | null
 }
 
+export type IdType = 'thai' | 'pink' | 'passport' | 'none'
+export type NoIdReason = 'forgot' | 'lost' | 'child' | 'stateless' | 'emergency' | 'other'
+
 export interface Patient {
   id: string
   hn: string
-  cid: string
+  id_type: IdType
+  cid: string | null
+  id_confirmed: boolean
+  passport_no: string | null
+  passport_country: string | null
+  no_id_reason: NoIdReason | null
   full_name: string
   dob: string
+  dob_year_only: boolean
   sex: 'F' | 'M'
   phone: string | null
   rights: 'cash' | 'sso' | 'ucs' | 'ofc'
   allergy_status: 'none' | 'yes'
   line_name: string | null
   line_proxy: boolean
+}
+
+// Document of a patient before it was changed
+export interface IdHistory extends Pick<Patient, 'id_type' | 'cid' | 'passport_no' | 'passport_country' | 'no_id_reason' | 'dob' | 'dob_year_only'> {
+  id: number
+  changed_by: string | null
+  changed_at: string
 }
 
 export interface Allergy { id: number; patient_id: string; agent: string; reaction: string }

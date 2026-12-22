@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { FileBadge, Printer, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useApp } from '../lib/app'
-import { age, bkkDay, bkkToday, errMsg, thDateTime } from '../lib/util'
+import { bkkDay, bkkToday, errMsg, thDateTime } from '../lib/util'
+import { ageTh, docForCert } from '../lib/patientId'
 import { Msg } from './common'
 import type { Clinic, Patient } from '../lib/types'
 
@@ -229,14 +230,14 @@ export function CertPrint({ cert: c, onClose }: { cert: Cert; onClose: () => voi
 
           {fit && <>
             <h2>ส่วนที่ 1 ของผู้ขอรับใบรับรองสุขภาพ</h2>
-            <p>ข้าพเจ้า <u>{p.full_name}</u> เลขประจำตัวประชาชน <u>{p.cid}</u>{c.address ? <> ที่อยู่ <u>{c.address}</u></> : null}</p>
+            <p>ข้าพเจ้า <u>{p.full_name}</u> {docForCert(p)[0]} <u>{docForCert(p)[1]}</u>{c.address ? <> ที่อยู่ <u>{c.address}</u></> : null}</p>
             <p>ขอรับรองว่าข้อมูลสุขภาพที่แจ้งต่อแพทย์เป็นความจริง: {c.history || 'ไม่มีโรคประจำตัว'}</p>
             <p className="cert-sign">ลงชื่อ ........................................ ผู้ขอรับใบรับรองสุขภาพ</p>
             <h2>ส่วนที่ 2 ของแพทย์</h2>
           </>}
 
           <p>ข้าพเจ้า <u>{c.doctor_name}</u> ใบอนุญาตประกอบวิชาชีพเวชกรรมเลขที่ <u>{c.doctor_license}</u></p>
-          <p>ได้ทำการตรวจร่างกาย <u>{p.full_name}</u>{!fit && <> เลขประจำตัวประชาชน <u>{p.cid}</u></>} อายุ <u>{age(p.dob)}</u> ปี
+          <p>ได้ทำการตรวจร่างกาย <u>{p.full_name}</u>{!fit && p.id_type !== 'none' && <> {docForCert(p)[0]} <u>{docForCert(p)[1]}</u></>} อายุ <u>{ageTh(p)}</u> ปี
             HN {p.hn} เมื่อวันที่ <u>{longDate(c.exam_date)}</u></p>
           {(c.weight || c.height || c.sys || c.pulse) && (
             <p>{[c.weight && `น้ำหนัก ${c.weight} กก.`, c.height && `ส่วนสูง ${c.height} ซม.`,

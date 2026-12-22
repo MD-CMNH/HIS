@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { BellRing, Delete, IdCard, Printer } from 'lucide-react'
 import { supabase } from '../lib/supabase'
-import { cidOk, errMsg } from '../lib/util'
+import { errMsg } from '../lib/util'
+import { cidUsable } from '../lib/patientId'
 import { KIOSK_PRINT_KEY, KIOSK_VOICE_KEY, type KioskResult } from '../lib/screen'
 import { hush, say, spellQueue } from '../lib/speak'
 
-type Step = 'home' | 'cid' | 'year' | 'busy' | 'done' | 'error'
+type Step = 'home' | 'cid' | 'hn' | 'year' | 'busy' | 'done' | 'error'
 
 const IDLE_S = 45   // clear a half-typed ID after this long untouched
 const DONE_S = 15   // result screen goes back to the start
@@ -20,6 +21,12 @@ const fmtCid = (c: string) => {
   return parts.filter(Boolean).join('-')
 }
 
+// B.E. or C.E. (passport holders), up to this year
+const yearOk = (y: string) => {
+  const n = Number(y), ce = n >= 2400 ? n - 543 : n, now = new Date().getFullYear()
+  return /^\d{4}$/.test(y) && ce > now - 130 && ce <= now
+}
+
 const REASON: Record<string, string> = {
   bad_cid: 'เลขบัตรประชาชนไม่ถูกต้อง กรุณาตรวจสอบอีกครั้ง',
   not_found: 'ไม่พบข้อมูลที่ตรงกัน หากเป็นผู้ป่วยใหม่ หรือข้อมูลไม่ตรง กรุณาติดต่อเคาน์เตอร์ลงทะเบียน',
@@ -32,6 +39,7 @@ const REASON: Record<string, string> = {
 export default function Kiosk({ clinic, onHold }: { clinic?: string; onHold?: () => void }) {
   const [step, setStep] = useState<Step>('home')
   const [cid, setCid] = useState('')
+  const [hn, setHn] = useState('') // used instead of cid by patients without a Thai ID card
   const [year, setYear] = useState('')
   const [res, setRes] = useState<KioskResult | null>(null)
   const [msg, setMsg] = useState('')
@@ -42,13 +50,13 @@ export default function Kiosk({ clinic, onHold }: { clinic?: string; onHold?: ()
   const voice = localStorage.getItem(KIOSK_VOICE_KEY) !== '0'
   const speak = useCallback((t: string) => { if (voice) say(t) }, [voice])
 
-  const reset = useCallback(() => { setStep('home'); setCid(''); setYear(''); setRes(null); setMsg('') }, [])
+  const reset = useCallback(() => { setStep('home'); setCid(''); setHn(''); setYear(''); setRes(null); setMsg('') }, [])
   const bump = () => { touched.current = Date.now() }
 
   const submit = useCallback(async (c: string, y: string) => {
     setStep('busy')
     const { data, error } = await supabase.rpc('kiosk_checkin', { p_cid: c, p_birth_year_be: Number(y) })
-    setCid(''); setYear('')
+    setCid(''); setHn(''); setYear('')
     // set the countdown with the step, so the button never shows "(0)"
     if (error) { setMsg('ระบบขัดข้อง กรุณาติดต่อเคาน์เตอร์ (' + errMsg(error) + ')'); setLeft(ERR_S); setStep('error'); return }
     const r = data as KioskResult
@@ -62,13 +70,17 @@ export default function Kiosk({ clinic, onHold }: { clinic?: string; onHold?: ()
     if (step === 'cid') {
       if (/\d/.test(k)) setCid(c => (c.length < 13 ? c + k : c))
       else if (k === 'del') setCid(c => c.slice(0, -1))
-      else if (k === 'ok' && cidOk(cid)) setStep('year')
+      else if (k === 'ok' && cidUsable(cid)) setStep('year')
+    } else if (step === 'hn') {
+      if (/\d/.test(k)) setHn(c => (c.length < 8 ? c + k : c))
+      else if (k === 'del') setHn(c => c.slice(0, -1))
+      else if (k === 'ok' && Number(hn) > 0) setStep('year')
     } else if (step === 'year') {
       if (/\d/.test(k)) setYear(y => (y.length < 4 ? y + k : y))
       else if (k === 'del') setYear(y => y.slice(0, -1))
-      else if (k === 'ok' && /^25\d\d$/.test(year)) void submit(cid, year)
+      else if (k === 'ok' && yearOk(year)) void submit(hn || cid, year)
     }
-  }, [step, cid, year, submit])
+  }, [step, cid, hn, year, submit])
 
   // physical keyboard / ID reader in keyboard mode
   useEffect(() => {
@@ -84,7 +96,7 @@ export default function Kiosk({ clinic, onHold }: { clinic?: string; onHold?: ()
 
   // timers: idle clear on input steps, countdown on result/error
   useEffect(() => {
-    if (step === 'cid' || step === 'year') {
+    if (step === 'cid' || step === 'hn' || step === 'year') {
       const t = setInterval(() => { if (Date.now() - touched.current > IDLE_S * 1000) reset() }, 1000)
       return () => clearInterval(t)
     }
@@ -105,7 +117,8 @@ export default function Kiosk({ clinic, onHold }: { clinic?: string; onHold?: ()
   useEffect(() => {
     if (step === 'home' || step === 'busy') { hush(); return }
     if (step === 'cid') speak('กรุณากรอกเลขบัตรประชาชน สิบสามหลัก หรือเสียบบัตรที่เครื่องอ่าน')
-    else if (step === 'year') speak('กรุณากรอกปีเกิด เป็นปี พุทธศักราช แล้วกด รับบัตรคิว')
+    else if (step === 'hn') speak('กรุณากรอกเลข เอช เอ็น จากบัตรคิวหรือบัตรนัด')
+    else if (step === 'year') speak('กรุณากรอกปีเกิด สี่หลัก แล้วกด รับบัตรคิว')
     else if (step === 'error') speak(msg)
     else if (step === 'done' && res?.queue_no) {
       const lead = res.existing ? 'คุณมีคิววันนี้แล้ว' : res.appointment ? 'เช็คอินนัดเรียบร้อย' : 'รับบัตรคิวเรียบร้อย'
@@ -172,8 +185,9 @@ export default function Kiosk({ clinic, onHold }: { clinic?: string; onHold?: ()
         <section className="k-main">
           <IdCard size={96} className="k-ico" aria-hidden="true" />
           <h1>รับบัตรคิว</h1>
-          <p>สำหรับผู้ป่วยที่เคยมีประวัติกับคลินิกแล้ว<br />เตรียมบัตรประชาชน แล้วแตะปุ่มด้านล่าง</p>
-          <button className="pri k-start" onClick={() => { bump(); setStep('cid') }}>เริ่มรับบัตรคิว</button>
+          <p>สำหรับผู้ป่วยที่เคยมีประวัติกับคลินิกแล้ว<br />ใช้เลขบัตรประชาชน หรือเลข HN ของคลินิก</p>
+          <button className="pri k-start" onClick={() => { bump(); setStep('cid') }}>ใช้เลขบัตรประชาชน</button>
+          <button className="k-back k-hn" onClick={() => { bump(); setStep('hn') }}>ไม่มีบัตร / Passport: ใช้เลข HN</button>
           <p className="k-note">ผู้ป่วยใหม่ กรุณาติดต่อเคาน์เตอร์ลงทะเบียน</p>
         </section>
       )}
@@ -181,20 +195,30 @@ export default function Kiosk({ clinic, onHold }: { clinic?: string; onHold?: ()
       {step === 'cid' && (
         <section className="k-main">
           <h2>กรอกเลขบัตรประชาชน 13 หลัก</h2>
-          <div className={'k-field' + (cid.length === 13 && !cidOk(cid) ? ' bad' : '')}>{fmtCid(cid) || <span className="k-ph">_-____-_____-__-_</span>}</div>
-          <p className="k-hint">{cid.length === 13 && !cidOk(cid) ? 'เลขบัตรไม่ถูกต้อง กรุณาตรวจสอบ' : `${cid.length}/13 หลัก`}</p>
-          {pad(cidOk(cid), 'ถัดไป')}
+          <div className={'k-field' + (cid.length === 13 && !cidUsable(cid) ? ' bad' : '')}>{fmtCid(cid) || <span className="k-ph">_-____-_____-__-_</span>}</div>
+          <p className="k-hint">{cid.length === 13 && !cidUsable(cid) ? 'เลขบัตรไม่ถูกต้อง กรุณาตรวจสอบ' : `${cid.length}/13 หลัก`}</p>
+          {pad(cidUsable(cid), 'ถัดไป')}
+          <button className="k-back" onClick={reset}>ยกเลิก</button>
+        </section>
+      )}
+
+      {step === 'hn' && (
+        <section className="k-main">
+          <h2>กรอกเลข HN</h2>
+          <div className="k-field">{hn || <span className="k-ph">000000</span>}</div>
+          <p className="k-hint">ดูเลข HN ที่บัตรคิวจากเคาน์เตอร์ ถ้าไม่ทราบ กด “เรียกเจ้าหน้าที่”</p>
+          {pad(Number(hn) > 0, 'ถัดไป')}
           <button className="k-back" onClick={reset}>ยกเลิก</button>
         </section>
       )}
 
       {step === 'year' && (
         <section className="k-main">
-          <h2>ปีเกิด (พ.ศ.)</h2>
-          <div className="k-field">{year || <span className="k-ph">25__</span>}</div>
-          <p className="k-hint">เช่น เกิดปี 2510 กด 2 5 1 0</p>
-          {pad(/^25\d\d$/.test(year), 'รับบัตรคิว')}
-          <button className="k-back" onClick={() => { bump(); setYear(''); setStep('cid') }}>ย้อนกลับ</button>
+          <h2>ปีเกิด (พ.ศ. หรือ ค.ศ.)</h2>
+          <div className="k-field">{year || <span className="k-ph">____</span>}</div>
+          <p className="k-hint">เช่น 2510 หรือ 1967</p>
+          {pad(yearOk(year), 'รับบัตรคิว')}
+          <button className="k-back" onClick={() => { bump(); setYear(''); setStep(hn ? 'hn' : 'cid') }}>ย้อนกลับ</button>
         </section>
       )}
 

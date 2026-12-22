@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { Megaphone } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useApp } from '../lib/app'
-import { age, errMsg, minsSince, RIGHTS_TH, STATION_TH } from '../lib/util'
+import { errMsg, minsSince, RIGHTS_TH, STATION_TH } from '../lib/util'
+import { ageTh, docBadge, NO_ID_TH } from '../lib/patientId'
 import type { Allergy, Patient, QueueRow, VisitStatus } from '../lib/types'
 
 export function Msg({ err, ok }: { err?: string; ok?: string }) {
@@ -83,10 +84,11 @@ export function PatientBanner({ patientId, context, visit }: { patientId: string
         {visit && <Esi n={visit.esi} />}
       </div>
       <div className="mut">
-        HN {p.hn} · {p.sex === 'F' ? 'หญิง' : 'ชาย'} {age(p.dob)} ปี · สิทธิ {RIGHTS_TH[p.rights]}
+        HN {p.hn} · {p.sex === 'F' ? 'หญิง' : 'ชาย'} {ageTh(p)} ปี · สิทธิ {RIGHTS_TH[p.rights]}
         {p.phone ? ' · โทร ' + p.phone : ''}{p.line_name ? ' · LINE: ' + p.line_name + (p.line_proxy ? ' (ญาติ)' : '') : ''}
       </div>
       <div className="chips">
+        {docBadge(p) && <span className="chip warn">{docBadge(p)}{p.no_id_reason && p.no_id_reason !== 'stateless' ? ': ' + NO_ID_TH[p.no_id_reason] : ''}</span>}
         {p.allergy_status === 'none'
           ? <span className="chip ok">ไม่มีประวัติแพ้ยา (ซักแล้ว)</span>
           : al.length

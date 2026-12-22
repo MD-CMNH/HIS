@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useApp } from '../lib/app'
-import { age, dayStart, bkkToday, errMsg, minsSince, thDate, thDateTime } from '../lib/util'
+import { dayStart, bkkToday, errMsg, minsSince, thDate, thDateTime } from '../lib/util'
+import { ageTh } from '../lib/patientId'
 import { Msg, PatientBanner } from '../components/common'
 import { Charges } from '../components/Charges'
 import PatientRecord, { OrderFiles } from '../components/PatientRecord'
@@ -12,8 +13,8 @@ import type { Patient } from '../lib/types'
 // Physiotherapy / X-ray department: work list of doctors' orders, then
 // record sessions (physio) or attach images and report (X-ray).
 
-type Row = Order & { patients: Pick<Patient, 'hn' | 'full_name' | 'dob' | 'sex'> }
-const SEL = '*, patients(hn, full_name, dob, sex)'
+type Row = Order & { patients: Pick<Patient, 'hn' | 'full_name' | 'dob' | 'dob_year_only' | 'sex'> }
+const SEL = '*, patients(hn, full_name, dob, dob_year_only, sex)'
 
 export default function DeptPage({ dept }: { dept: Dept }) {
   const [open, setOpen] = useState<Row[]>([])
@@ -77,7 +78,7 @@ function OrderItem({ o, on, onClick }: { o: Row; on: boolean; onClick: () => voi
   return (
     <button className="item" aria-current={on} onClick={onClick}>
       <span><b>{p.full_name}</b></span>
-      <span className="mut">HN {p.hn} · {p.sex === 'F' ? 'หญิง' : 'ชาย'} {age(p.dob)} ปี</span>
+      <span className="mut">HN {p.hn} · {p.sex === 'F' ? 'หญิง' : 'ชาย'} {ageTh(p)} ปี</span>
       <span>{o.item}{o.dept === 'physio' && o.sessions > 1 ? ` · ${o.sessions} ครั้ง` : ''}</span>
       <span className="mut">{ORDER_STATUS_TH[o.status]} · สั่งเมื่อ {o.status === 'done' && o.done_at ? thDateTime(o.done_at) : waitText(o.ordered_at)}</span>
     </button>

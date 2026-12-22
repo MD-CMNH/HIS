@@ -2,6 +2,7 @@ import { Fragment, useCallback, useEffect, useState, type FormEvent } from 'reac
 import { supabase } from '../lib/supabase'
 import { useApp } from '../lib/app'
 import { addDays, APPT_STATUS_TH, bkkToday, CHANNEL_TH, DOW_TH, errMsg, thDate, thDay, thTime } from '../lib/util'
+import { patientFilter } from '../lib/patientId'
 import { Msg } from '../components/common'
 import { BookForm, MoveForm, WeekStrip } from '../components/Booking'
 import type { Appointment, Closure, Hours, Patient, QueuePolicy } from '../lib/types'
@@ -145,17 +146,17 @@ function NewAppointment({ day, onBooked }: { day: string; onBooked: (m: string) 
   const [err, setErr] = useState('')
   const search = async (e: FormEvent) => {
     e.preventDefault()
-    const s = q.trim().replace(/[%,()]/g, '')
+    const s = patientFilter(q)
     if (!s) return
     const { data, error } = await supabase.from('patients').select('*')
-      .or(`hn.eq.${s.padStart(6, '0')},cid.eq.${s},full_name.ilike.%${s}%,phone.eq.${s}`).limit(10)
+      .or(s).limit(10)
     if (error) setErr(errMsg(error)); else { setErr(''); setFound(data as Patient[]); setP(data?.length === 1 ? data[0] as Patient : null) }
   }
   return (
     <div className="panel" style={{ marginTop: 12 }}>
       <h3>นัดใหม่</h3>
       <form onSubmit={search} className="row">
-        <label style={{ flex: 1 }}>ค้นหาผู้ป่วย HN / เลขบัตร / ชื่อ / โทร<input value={q} onChange={e => setQ(e.target.value)} autoFocus /></label>
+        <label style={{ flex: 1 }}>ค้นหาผู้ป่วย HN / เลขบัตร / พาสปอร์ต / ชื่อ / โทร<input value={q} onChange={e => setQ(e.target.value)} autoFocus /></label>
         <button className="pri" style={{ alignSelf: 'end' }}>ค้นหา</button>
       </form>
       <Msg err={err} />

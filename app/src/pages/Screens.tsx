@@ -54,7 +54,7 @@ export default function Screens() {
         <button onClick={() => choose('kiosk')}>
           <IdCard size={56} aria-hidden="true" />
           <b>ตู้ Kiosk รับบัตรคิว</b>
-          <span>ผู้ป่วยเก่ากรอกเลขบัตรประชาชนและปีเกิด แล้วรับบัตรคิว</span>
+          <span>ผู้ป่วยเก่ากรอกเลขบัตรประชาชนหรือ HN และปีเกิด แล้วรับบัตรคิว</span>
         </button>
       </div>
       <label className="radio"><input type="checkbox" checked={print} onChange={e => togglePrint(e.target.checked)} />

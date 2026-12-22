@@ -3,6 +3,7 @@ import { Box, List, Plus, Settings, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useApp } from '../lib/app'
 import { errMsg, thTime } from '../lib/util'
+import { patientFilter } from '../lib/patientId'
 import type { Patient } from '../lib/types'
 import {
   ACTIVE, EQUIP_TH, jobCode, late, NEED_TH, NEXT, place, PRIORITY_TH, sortJobs, STATUS_TH, useNow, usePorterData,
@@ -128,10 +129,10 @@ function RequestForm({ data, onDone }: { data: PorterData; onDone: (id: number) 
   const usable = locs.filter(l => l.active)
 
   const search = async () => {
-    const s = q.trim().replace(/[%,()"]/g, '')
+    const s = patientFilter(q)
     if (!s) return
     const { data: rows, error } = await supabase.from('patients').select('*')
-      .or(`hn.eq.${s.padStart(6, '0')},cid.eq.${s},full_name.ilike.%${s}%,phone.eq.${s}`).limit(8)
+      .or(s).limit(8)
     if (error) setErr(errMsg(error)); else { setErr(''); setFound(rows as Patient[]); setPt(rows?.length === 1 ? rows[0] as Patient : null) }
   }
   const submit = async (e: FormEvent) => {
@@ -162,7 +163,7 @@ function RequestForm({ data, onDone }: { data: PorterData; onDone: (id: number) 
     <form className="panel" onSubmit={submit} style={{ marginBottom: 16 }}>
       <h2>ขอเปล</h2>
       <div className="row">
-        <label style={{ flex: 1 }}>ผู้ป่วย (ไม่บังคับ) HN / เลขบัตร / ชื่อ
+        <label style={{ flex: 1 }}>ผู้ป่วย (ไม่บังคับ) HN / เลขบัตร / พาสปอร์ต / ชื่อ
           <input value={q} onChange={e => setQ(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); void search() } }} />
         </label>
         <button type="button" onClick={() => void search()} style={{ alignSelf: 'end' }}>ค้นหา</button>

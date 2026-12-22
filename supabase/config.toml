@@ -426,3 +426,7 @@ verify_jwt = true
 # Admin-only (checked inside); needs the caller's JWT.
 [functions.line-richmenu]
 verify_jwt = true
+
+# Patients: authenticated by the LINE ID token (checked inside).
+[functions.line-liff]
+verify_jwt = false

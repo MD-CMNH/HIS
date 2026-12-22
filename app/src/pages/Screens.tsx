@@ -3,6 +3,8 @@ import { IdCard, LogOut, Monitor } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useApp } from '../lib/app'
 import { KIOSK_PRINT_KEY, KIOSK_VOICE_KEY, SCREEN_KEY, useDisplayBoard } from '../lib/screen'
+import { ReaderSetup } from '../components/CardReader'
+import { useCardReader } from '../lib/cardReader'
 import Board from './Board'
 import Kiosk from './Kiosk'
 
@@ -16,6 +18,8 @@ export default function Screens() {
   const [print, setPrint] = useState(() => localStorage.getItem(KIOSK_PRINT_KEY) !== '0')
   const [voice, setVoice] = useState(() => localStorage.getItem(KIOSK_VOICE_KEY) !== '0')
   const board = useDisplayBoard(mode === 'board')
+  const reader = useCardReader()
+  const [setup, setSetup] = useState(false)
   const hold = useRef<number | undefined>(undefined)
   // the display account cannot read the clinics table; the board call names the clinic
   const [clinic, setClinic] = useState('')
@@ -61,6 +65,9 @@ export default function Screens() {
         พิมพ์บัตรคิวที่ตู้ Kiosk (เครื่องพิมพ์ความร้อน 80 มม.)</label>
       <label className="radio"><input type="checkbox" checked={voice} onChange={e => toggleVoice(e.target.checked)} />
         เสียงแนะนำที่ตู้ Kiosk (บอกขั้นตอนและหมายเลขคิว)</label>
+      {reader.status !== 'off' || setup
+        ? <ReaderSetup s={reader} />
+        : <button className="link" onClick={() => setSetup(true)}>ใช้เครื่องอ่านบัตรประชาชนกับตู้นี้</button>}
       <p className="mut">กลับมาหน้านี้ได้โดยกดค้างมุมซ้ายบนของจอ 3 วินาที</p>
       <button onClick={() => void supabase.auth.signOut()}><LogOut size={18} aria-hidden="true" /> ออกจากระบบ</button>
     </main>

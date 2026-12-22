@@ -5,6 +5,8 @@ import { errMsg } from '../lib/util'
 import { TicketPaper } from '../components/TicketPaper'
 import { cidUsable } from '../lib/patientId'
 import { KIOSK_PRINT_KEY, KIOSK_VOICE_KEY, type KioskResult } from '../lib/screen'
+import { readerText } from '../components/CardReader'
+import { takeCard, useCardReader } from '../lib/cardReader'
 import { hush, say, spellQueue } from '../lib/speak'
 
 type Step = 'home' | 'cid' | 'hn' | 'year' | 'busy' | 'done' | 'error'
@@ -64,6 +66,20 @@ export default function Kiosk({ clinic, onHold }: { clinic?: string; onHold?: ()
     if (!r.ok) { setMsg(REASON[r.reason ?? ''] ?? REASON.not_found); setLeft(ERR_S); setStep('error'); return }
     setRes(r); setLeft(DONE_S); setStep('done')
   }, [])
+
+  // ID card in the reader: number and birth year come from the chip
+  const reader = useCardReader()
+  const hasReader = !['off', 'connecting', 'offline', 'no_reader'].includes(reader.status)
+  useEffect(() => {
+    if (step === 'busy' || !takeCard(reader)) return
+    touched.current = Date.now()
+    setHn(''); setYear(''); setRes(null)
+    const c = reader.card
+    if (!c) { setCid(''); setMsg(readerText(reader)); setLeft(ERR_S); setStep('error') }
+    else if (c.dob) void submit(c.cid, String(Number(c.dob.slice(0, 4)) + 543))
+    else { setCid(c.cid); setStep('year') }
+  }, [reader, step, submit])
+  const takeBack = hasReader && reader.status !== 'empty'
 
   const press = useCallback((k: string) => {
     bump()
@@ -182,8 +198,11 @@ export default function Kiosk({ clinic, onHold }: { clinic?: string; onHold?: ()
         <section className="k-main">
           <IdCard size={96} className="k-ico" aria-hidden="true" />
           <h1>รับบัตรคิว</h1>
-          <p>สำหรับผู้ป่วยที่เคยมีประวัติกับคลินิกแล้ว<br />ใช้เลขบัตรประชาชน หรือเลข HN ของคลินิก</p>
-          <button className="pri k-start" onClick={() => { bump(); setStep('cid') }}>ใช้เลขบัตรประชาชน</button>
+          {hasReader
+            ? <p><b>เสียบบัตรประชาชนที่เครื่องอ่าน</b><br />สำหรับผู้ป่วยที่เคยมีประวัติกับคลินิกแล้ว</p>
+            : <p>สำหรับผู้ป่วยที่เคยมีประวัติกับคลินิกแล้ว<br />ใช้เลขบัตรประชาชน หรือเลข HN ของคลินิก</p>}
+          {reader.status === 'reading' && <p className="k-lead" role="status">{readerText(reader)}</p>}
+          <button className="pri k-start" onClick={() => { bump(); setStep('cid') }}>{hasReader ? 'กรอกเลขบัตรเอง' : 'ใช้เลขบัตรประชาชน'}</button>
           <button className="k-back k-hn" onClick={() => { bump(); setStep('hn') }}>ไม่มีบัตร / Passport: ใช้เลข HN</button>
           <p className="k-note">ผู้ป่วยใหม่ กรุณาติดต่อเคาน์เตอร์ลงทะเบียน</p>
         </section>
@@ -227,6 +246,7 @@ export default function Kiosk({ clinic, onHold }: { clinic?: string; onHold?: ()
           <div className="k-qno">{res.queue_no}</div>
           <p className="k-where">เชิญรอที่ <b>{res.station}</b></p>
           <p>มีผู้ป่วยก่อนหน้า {res.ahead} คน · ดูหมายเลขบนจอเรียกคิว</p>
+          {takeBack && <p className="k-lead">อย่าลืมดึงบัตรประชาชนคืน</p>}
           {print && <p className="k-note"><Printer size={22} aria-hidden="true" /> กรุณารับบัตรคิวที่ช่องด้านล่าง</p>}
           <button className="pri k-start" onClick={reset}>เสร็จสิ้น ({left})</button>
         </section>
@@ -235,6 +255,7 @@ export default function Kiosk({ clinic, onHold }: { clinic?: string; onHold?: ()
       {step === 'error' && (
         <section className="k-main">
           <h2 className="k-err">{msg}</h2>
+          {takeBack && <p className="k-lead">อย่าลืมดึงบัตรประชาชนคืน</p>}
           <button className="pri k-start" onClick={reset}>กลับหน้าแรก ({left})</button>
         </section>
       )}

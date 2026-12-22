@@ -6,6 +6,8 @@ import { bkkToday, cidOk, errMsg, RIGHTS_TH, STATUS_TH, thDate, thDateTime, thDa
 const PRINT_KEY = 'his.counter.print'
 import { ageTh, docArgs, docBadge, docError, docText, emptyDoc, patientFilter, type IdDoc } from '../lib/patientId'
 import { DobField, IdDocEditor, IdDocFields } from '../components/IdDocFields'
+import { ReaderBar } from '../components/CardReader'
+import { cardDiff, cardDoc, cardName, takeCard, useCardReader, type ThaiCard } from '../lib/cardReader'
 import { TicketPaper } from '../components/TicketPaper'
 import { Msg, PatientBanner } from '../components/common'
 import { Barcode } from '../components/Barcode'
@@ -23,6 +25,22 @@ export default function Patients() {
   const [err, setErr] = useState('')
   const [miss, setMiss] = useState('') // a valid ID number that matched nobody
   const box = useRef<HTMLInputElement>(null)
+  const front = can('reception', 'nurse', 'doctor')
+  const [card, setCard] = useState<ThaiCard | null>(null) // last card read, until the next search
+  const reader = useCardReader()
+
+  // a card was put in: open the patient, or start a registration filled from the card
+  useEffect(() => {
+    if (!front || !takeCard(reader) || !reader.card) return
+    const c = reader.card
+    void supabase.from('patients').select('*').eq('cid', c.cid).limit(1).then(({ data, error }) => {
+      if (error) { setErr(errMsg(error)); return }
+      const p = (data as Patient[])[0]
+      setErr(''); setQ(''); setMiss(''); setCard(c)
+      if (p) { setRows([p]); setSel(p); setMode('view') }
+      else { setRows([]); setSel(null); setMode('new') }
+    })
+  }, [reader, front])
 
   // F2 anywhere: jump here and put the cursor in the search box
   useEffect(() => {
@@ -34,7 +52,7 @@ export default function Patients() {
   const search = async (e?: FormEvent) => {
     e?.preventDefault()
     const s = q.replace(/[\s-]/g, ''), filter = patientFilter(q)
-    setMiss('')
+    setMiss(''); setCard(null)
     if (!filter) { setRows([]); return }
     const { data, error } = await supabase.from('patients').select('*')
       .or(filter).limit(30)
@@ -57,8 +75,9 @@ export default function Patients() {
           </label>
           <button className="pri" style={{ alignSelf: 'end' }}>ค้นหา</button>
         </form>
+        {front && <ReaderBar />}
         <Msg err={err} />
-        {miss && can('reception', 'nurse', 'doctor') && (
+        {miss && front && (
           <div className="alert" style={{ marginTop: 12 }}>
             ไม่พบเลขบัตร {miss} ในระบบ
             <button className="pri" style={{ marginLeft: 8 }} onClick={() => { setMode('new'); setSel(null) }}>ลงทะเบียนด้วยเลขนี้</button>
@@ -74,17 +93,29 @@ export default function Patients() {
             </button>
           ))}
         </div>
-        {can('reception', 'nurse', 'doctor') &&
-          <button style={{ marginTop: 12, width: '100%' }} onClick={() => { setMode('new'); setSel(null) }}>+ ลงทะเบียนผู้ป่วยใหม่</button>}
+        {front &&
+          <button style={{ marginTop: 12, width: '100%' }} onClick={() => { setMode('new'); setSel(null); setCard(null) }}>+ ลงทะเบียนผู้ป่วยใหม่</button>}
       </div>
       <div>
-        {mode === 'new' && <Register key={miss} cid={miss} onDone={p => { setSel(p); setMode('view'); setRows([p]); setMiss('') }}
+        {mode === 'new' && <Register key={card?.cid ?? miss} cid={miss} card={card} onDone={p => { setSel(p); setMode('view'); setRows([p]); setMiss('') }}
           onUse={p => { setSel(p); setMode('view'); setRows([p]); setMiss('') }} />}
+        {mode === 'view' && sel && card?.cid === sel.cid && <CardCheck c={card} p={sel} />}
         {mode === 'view' && sel && <PatientDetail key={sel.id} p={sel} onChange={p => { setSel(p); setRows(r => r.map(x => x.id === p.id ? p : x)) }} />}
         {mode === 'view' && !sel && <p className="mut">ค้นหาผู้ป่วยก่อนออกคิวหรือนัด เพื่อไม่ให้มีเวชระเบียนซ้ำ</p>}
       </div>
     </div>
   )
+}
+
+const expired = (c: ThaiCard) => !!c.expires && c.expires < bkkToday()
+
+/** The card found this record: say so, and list anything that differs */
+function CardCheck({ c, p }: { c: ThaiCard; p: Patient }) {
+  const diff = cardDiff(c, p)
+  if (expired(c)) diff.push(`บัตรหมดอายุ ${thDate(c.expires)}`)
+  return diff.length
+    ? <div className="alert soft"><b>พบจากบัตรประชาชน แต่มีข้อมูลที่ต้องตรวจ</b>{diff.join(' · ')}</div>
+    : <p className="mut" role="status">พบจากบัตรประชาชน ชื่อและวันเกิดตรงกับเวชระเบียน</p>
 }
 
 function PatientDetail({ p, onChange }: { p: Patient; onChange: (p: Patient) => void }) {
@@ -207,15 +238,15 @@ function PatientDetail({ p, onChange }: { p: Patient; onChange: (p: Patient) => 
 
 interface AllergyIn { agent: string; reaction: string }
 
-function Register({ cid = '', onDone, onUse }: { cid?: string; onDone: (p: Patient) => void; onUse: (p: Patient) => void }) {
+function Register({ cid = '', card, onDone, onUse }: { cid?: string; card?: ThaiCard | null; onDone: (p: Patient) => void; onUse: (p: Patient) => void }) {
   const { drugs, groups } = useApp()
-  const [f, setF] = useState({ full_name: '', dob: '', dob_year_only: false, sex: 'F', phone: '', rights: 'cash', line_name: '', line_proxy: false })
+  const [f, setF] = useState({ full_name: card ? cardName(card) : '', dob: card?.dob ?? '', dob_year_only: !!card?.dob_year_only, sex: card?.sex || 'F', phone: '', rights: 'cash', line_name: '', line_proxy: false })
   const [status, setStatus] = useState<'' | 'none' | 'yes'>('')
   const [al, setAl] = useState<AllergyIn[]>([{ agent: '', reaction: '' }])
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const set = (k: string, v: string | boolean) => setF(x => ({ ...x, [k]: v }))
-  const [doc, setDoc] = useState<IdDoc>(() => emptyDoc(cid))
+  const [doc, setDoc] = useState<IdDoc>(() => card ? cardDoc(card) : emptyDoc(cid))
   const [dups, setDups] = useState<Patient[]>([])
   // any edit to the identity fields needs a fresh duplicate check
   useEffect(() => setDups([]), [f.full_name, f.dob, f.phone])
@@ -245,6 +276,8 @@ function Register({ cid = '', onDone, onUse }: { cid?: string; onDone: (p: Patie
   return (
     <form onSubmit={submit} className="panel">
       <h2>ลงทะเบียนผู้ป่วยใหม่</h2>
+      {card && <div className="alert info" role="status"><b>กรอกจากบัตรประชาชนแล้ว</b>เทียบหน้ากับบัตร แล้วเติมโทรศัพท์ สิทธิ และประวัติแพ้ยา
+        {!card.sex && ' · บัตรไม่ระบุเพศ ให้เลือกเอง'}{expired(card) && ` · บัตรหมดอายุ ${thDate(card.expires)}`}</div>}
       <IdDocFields d={doc} onChange={setDoc} />
       <div className="g">
         <label>ชื่อ-สกุล<input value={f.full_name} onChange={e => set('full_name', e.target.value)} required /></label>

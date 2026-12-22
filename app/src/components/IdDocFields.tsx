@@ -5,6 +5,7 @@ import {
   cidUsable, COUNTRIES, COUNTRIES_TOP, countryTh, docArgs, docError, docText, emptyDoc, ID_TYPE_TH, isNonThai, NO_ID_TH, type IdDoc,
 } from '../lib/patientId'
 import type { IdHistory, IdType, NoIdReason, Patient } from '../lib/types'
+import { cardDoc, cardName, useCardReader } from '../lib/cardReader'
 import { Msg } from './common'
 
 /** Document type first, then only the fields that type needs */
@@ -104,6 +105,7 @@ export function IdDocEditor({ p, onDone, onCancel }: { p: Patient; onDone: (p: P
   const [old, setOld] = useState<IdHistory[]>([])
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
+  const { card } = useCardReader()
   useEffect(() => {
     void supabase.from('patient_id_history').select('*').eq('patient_id', p.id).order('changed_at', { ascending: false }).limit(20)
       .then(({ data }) => setOld((data ?? []) as IdHistory[]))
@@ -120,8 +122,11 @@ export function IdDocEditor({ p, onDone, onCancel }: { p: Patient; onDone: (p: P
   return (
     <form onSubmit={save} className="panel" style={{ marginTop: 12 }}>
       <h3>เอกสารของ HN {p.hn}</h3>
+      {card && <button type="button" className="mint" style={{ marginBottom: 12 }}
+        onClick={() => { setD(cardDoc(card)); if (card.dob) setDob({ dob: card.dob, yearOnly: card.dob_year_only }) }}>
+        ใช้ข้อมูลจากบัตรที่เสียบอยู่: {cardName(card)}</button>}
       <IdDocFields d={d} onChange={setD} />
-      <DobField dob={dob.dob} yearOnly={dob.yearOnly} onChange={(x, y) => setDob({ dob: x, yearOnly: y })} />
+      <DobField key={dob.dob === card?.dob ? 'card' : 'own'} dob={dob.dob} yearOnly={dob.yearOnly} onChange={(x, y) => setDob({ dob: x, yearOnly: y })} />
       <Msg err={err} />
       <div className="row" style={{ marginTop: 12 }}>
         <button className="pri" disabled={busy}>{busy ? 'กำลังบันทึก…' : 'บันทึกเอกสาร'}</button>

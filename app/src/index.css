@@ -103,8 +103,8 @@ tbody tr:hover td{background:color-mix(in srgb,var(--pri-soft) 45%,transparent)}
 .ticket .big{font:700 44px/1 Figtree,sans-serif;color:var(--pri-ink);font-variant-numeric:tabular-nums}
 .kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:12px;margin-bottom:20px}
 @media (max-width:600px){.kpi{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.kpi div{padding:10px 12px}.kpi b{font-size:24px}}
-.kpi div{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px;box-shadow:var(--shadow)}
-.kpi b{display:block;font:700 32px/1.15 Figtree,sans-serif;font-variant-numeric:tabular-nums}
+.kpi div{container-type:inline-size;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px;box-shadow:var(--shadow)}
+.kpi b{display:block;font:700 min(32px,17cqi)/1.15 Figtree,sans-serif;font-variant-numeric:tabular-nums}
 .kpi .hi{background:var(--pri);border-color:var(--pri);color:var(--on-pri)}
 .kpi .hi span,.kpi .hi .mut{color:inherit;opacity:.9}
 .label{border:2px dashed var(--mut);border-radius:8px;padding:10px 12px;font-size:14px;background:var(--surface);margin-top:8px}
@@ -260,7 +260,7 @@ button.big{width:100%;min-height:56px;font-size:18px;justify-content:center;disp
 .m3-label.floor{font-weight:700;font-size:13px;background:var(--pri);color:var(--on-pri)}
 .m3-label.floor.dim{opacity:.45}
 .m3-label.restricted{color:var(--red);font-weight:600}
-.m3-label.job{font-weight:700;color:#fff;background:var(--nor)}
+.m3-label.job{display:block;width:auto;padding:2px 6px;border:0;border-radius:6px;box-shadow:none;font-weight:700;color:#fff;background:var(--nor)}
 .m3-label.job.stat{background:var(--stat)}.m3-label.job.urgent{background:var(--urg)}.m3-label.job.scheduled{background:var(--sch)}
 .m3-label.job.sel{outline:2px solid var(--ink)}
 .m3-bar{margin-bottom:10px}.m3-legend{margin-top:10px;font-size:14px;gap:14px}

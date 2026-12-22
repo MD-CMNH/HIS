@@ -53,11 +53,11 @@ export default function Stock() {
               <td className="num">{baht(r.d.price)}</td>
               <td className="num">{r.qty} {r.d.unit}</td>
               <td>{r.next ? thDate(r.next) : '-'}</td>
-              <td className="chips" style={{ margin: 0 }}>
+              <td><div className="chips" style={{ margin: 0 }}>
                 {r.low && <span className="chip bad">ต่ำกว่า {r.d.reorder_level}</span>}
                 {r.expiring && <span className="chip warn">ใกล้หมดอายุ</span>}
                 {r.expired && <span className="chip bad">มีล็อตหมดอายุ ต้องแยกออก</span>}
-              </td>
+              </div></td>
             </tr>
             {open === r.d.id && r.ls.map(l => (
               <tr key={'l' + l.id} className="sub">

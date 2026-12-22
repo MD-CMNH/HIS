@@ -135,7 +135,7 @@ function ExamForm({ v, onDone }: { v: QueueRow; onDone: (m: string) => void }) {
       <Msg err={err} />
       <div className="row" style={{ marginTop: 16 }}>
         <button className="pri" onClick={finish} disabled={!dx.length}>
-          ตรวจเสร็จ · {rx.length ? 'ส่งห้องยา' : 'ส่งชำระเงิน'}
+          ตรวจเสร็จ · ส่งชำระเงิน{rx.length ? ' (แล้วไปรับยา)' : ''}
         </button>
         {!dx.length && <span className="mut">ต้องลงการวินิจฉัยอย่างน้อย 1 รหัส</span>}
       </div>

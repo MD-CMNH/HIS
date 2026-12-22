@@ -414,3 +414,13 @@ button.chip{cursor:pointer;min-height:34px;font-size:14px}
 .ref-reply{margin-top:18px;border-top:1.5px dashed #000;padding-top:8px;break-inside:avoid}
 .ref-reply p{display:flex;gap:8px;margin:8px 0}
 .ref-reply i{flex:1;border-bottom:1px dotted #000;min-height:1.4em}
+
+/* ---- medicine labels (sticker printer): on paper only ---- */
+.rxlabels{display:none;color:#000;font:11pt/1.3 'Noto Sans Thai',sans-serif}
+.rxl{box-sizing:border-box;padding:2.5mm 3mm;break-after:page;break-inside:avoid;overflow:hidden}
+.rxl:last-child{break-after:auto}
+.rxl>div:not(.rxl-use){display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 2mm}
+.rxl-clinic{font-size:8pt;border-bottom:.3mm solid #000;padding-bottom:.8mm}
+.rxl-pt{font-size:9pt;margin-top:1mm}
+.rxl-drug{font-size:12pt;margin-top:1.2mm}
+.rxl-use{font-size:13pt;font-weight:700;margin-top:1mm}

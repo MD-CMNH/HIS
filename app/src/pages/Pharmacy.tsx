@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase'
 import { useApp } from '../lib/app'
 import { bkkToday, errMsg, rxLabel, thDate } from '../lib/util'
 import { CallButton, Msg, PatientBanner, usePicked, VisitList } from '../components/common'
+import DrugLabels from '../components/DrugLabels'
 import type { Lot, QueueRow, Rx } from '../lib/types'
 
 export default function Pharmacy() {
@@ -93,18 +94,7 @@ function Dispense({ v, onDone, prepOnly }: { v: QueueRow; onDone: (m: string) =>
         })}</tbody>
       </table></div>
 
-      <h3 style={{ marginTop: 16 }}>ฉลากยา</h3>
-      <div className="half">
-        {rx.map(r => {
-          const d = drugs.find(x => x.id === r.drug_id)
-          return (
-            <div key={r.id} className="label">
-              <b>{d?.name}</b> · {r.qty} {d?.unit}<br />{rxLabel(r, d?.unit ?? '')}<br />
-              <span className="mut">{v.full_name} · HN {v.hn}</span>
-            </div>
-          )
-        })}
-      </div>
+      <DrugLabels v={v} rx={rx} />
 
       {!prepOnly && <form onSubmit={submit} className="panel" style={{ marginTop: 16 }}>
         <b>ยืนยันตัวผู้ป่วย 2 อย่างก่อนส่งมอบยา</b>

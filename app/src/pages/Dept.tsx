@@ -7,8 +7,11 @@ import { ageTh } from '../lib/patientId'
 import { Msg, PatientBanner } from '../components/common'
 import { Charges } from '../components/Charges'
 import PatientRecord, { OrderFiles } from '../components/PatientRecord'
+import { PtPrintButton, PtSoapFields } from '../components/PtNote'
+import { TREATMENTS, toggleTreatment, treatmentOn, type PtSoap } from '../lib/ptnote'
 import { ORDER_STATUS_TH, SessionTable, type Dept, type Order, type PtSession } from '../components/Orders'
 import type { Patient } from '../lib/types'
+import { PtFiles } from './NoteScan'
 
 // Physiotherapy / X-ray department: work list of doctors' orders, then
 // record sessions (physio) or attach images and report (X-ray).
@@ -140,10 +143,14 @@ function useActions(o: Order, onDone: (m: string) => void) {
   return { err, setErr, cancel, close }
 }
 
+const NO_SOAP: PtSoap = { s: '', o: '', a: '', p: '' }
+
 function Physio({ o, onDone }: { o: Order; onDone: (m: string) => void }) {
   const [rows, setRows] = useState<PtSession[]>([])
   const [names, setNames] = useState<Record<string, string>>({})
   const [f, setF] = useState({ before: '', after: '', minutes: '30', treatment: '', note: '' })
+  const [soap, setSoap] = useState<PtSoap>(NO_SOAP)
+  const visit = useOpenVisit(o.patient_id)
   const [busy, setBusy] = useState(false)
   const [bill, setBill] = useState(0)
   const { err, setErr, cancel, close } = useActions(o, onDone)
@@ -170,12 +177,12 @@ function Physio({ o, onDone }: { o: Order; onDone: (m: string) => void }) {
     setBusy(true); setErr('')
     const { data, error } = await supabase.rpc('record_pt_session', {
       p_order: o.id, p_pain_before: pain(f.before), p_pain_after: pain(f.after),
-      p_minutes: f.minutes ? Number(f.minutes) : null, p_treatment: f.treatment.trim(), p_note: f.note.trim() || null,
+      p_minutes: f.minutes ? Number(f.minutes) : null, p_treatment: f.treatment.trim(), p_note: f.note.trim() || null, p_soap: soap,
     })
     setBusy(false)
     if (error) { setErr(errMsg(error)); return }
     const s = data as PtSession, n = s.session_no
-    setF(x => ({ ...x, before: '', after: '', note: '' }))
+    setF(x => ({ ...x, before: '', after: '', note: '' })); setSoap(NO_SOAP)
     void load(); setBill(b => b + 1)
     onDone((n >= o.sessions ? `บันทึกครั้งที่ ${n} แล้ว ครบคอร์ส` : `บันทึกครั้งที่ ${n}/${o.sessions} แล้ว`)
       + (s.charge_id ? ' · คิดค่ากายภาพในบิลวันนี้แล้ว' : ' · ไม่ได้คิดค่ากายภาพ (ไม่มีคิววันนี้ที่ยังไม่ชำระ)'))
@@ -183,6 +190,10 @@ function Physio({ o, onDone }: { o: Order; onDone: (m: string) => void }) {
 
   return (
     <>
+      <div className="row" style={{ margin: '10px 0 16px' }}>
+        <PtPrintButton orderId={o.id} />
+        <span className="mut">พิมพ์บันทึกทั้งคอร์ส หรือใบเปล่าไว้เขียนมือ</span>
+      </div>
       {rows.length > 0 && <>
         <h3>บันทึกที่ผ่านมา ({rows.length}/{o.sessions})</h3>
         <PainTrend rows={rows} />
@@ -196,9 +207,13 @@ function Physio({ o, onDone }: { o: Order; onDone: (m: string) => void }) {
             <label>ปวดหลังทำ (0–10)<input type="number" min={0} max={10} inputMode="numeric" value={f.after} onChange={e => setF({ ...f, after: e.target.value })} /></label>
             <label>เวลา (นาที)<input type="number" min={1} max={300} value={f.minutes} onChange={e => setF({ ...f, minutes: e.target.value })} /></label>
           </div>
+          <PtSoapFields soap={soap} onChange={setSoap} part="soa" visit={visit} />
           <label>การรักษาที่ทำ<textarea rows={2} maxLength={2000} value={f.treatment} onChange={e => setF({ ...f, treatment: e.target.value })}
             placeholder="เช่น Hot pack 15 นาที, TENS 15 นาที, stretching exercise" /></label>
-          <label>หมายเหตุ / การบ้าน<textarea rows={2} maxLength={2000} value={f.note} onChange={e => setF({ ...f, note: e.target.value })} /></label>
+          <div className="chips" role="group" aria-label="การรักษาที่ทำ">{TREATMENTS.map(t => <button type="button" key={t} className={'chip' + (treatmentOn(f.treatment, t) ? ' on' : '')}
+            aria-pressed={treatmentOn(f.treatment, t)} onClick={() => setF({ ...f, treatment: toggleTreatment(f.treatment, t) })}>{t}</button>)}</div>
+          <PtSoapFields soap={soap} onChange={setSoap} part="p" last={rows[rows.length - 1]?.plan} />
+          <label>หมายเหตุ<textarea rows={2} maxLength={2000} value={f.note} onChange={e => setF({ ...f, note: e.target.value })} /></label>
           <div className="row" style={{ marginTop: 10 }}>
             <button className="pri" disabled={busy}>บันทึก</button>
             <button type="button" onClick={() => void close('จบคอร์สก่อนกำหนด สรุปผล (ไม่บังคับ):')}>จบคอร์ส</button>
@@ -207,6 +222,10 @@ function Physio({ o, onDone }: { o: Order; onDone: (m: string) => void }) {
         </form>
       )}
       <Msg err={err} />
+      <details className="panel hist">
+        <summary>ใบที่เขียนมือ (ถ่ายรูปเก็บเข้าคอร์สนี้)</summary>
+        <div style={{ marginTop: 10 }}><PtFiles orderId={o.id} patientId={o.patient_id} visitId={o.visit_id} /></div>
+      </details>
       <Billing patientId={o.patient_id} n={bill} />
     </>
   )

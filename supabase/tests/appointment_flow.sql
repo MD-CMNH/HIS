@@ -89,10 +89,14 @@ select pg_temp.as_user(2);
 insert into t select 'old', id from public.appointments where patient_id = '00000000-0000-4000-8000-000000000103' and status = 'booked';
 select pg_temp.must_fail(format($$update public.appointments set appt_time = '18:00' where id = %L$$, (select v from t where k = 'old')), '%เลื่อนนัด%');
 insert into t select 'msgs', count(*)::text from public.line_messages where patient_id = '00000000-0000-4000-8000-000000000103';
+update public.appointments set prep = 'งดน้ำงดอาหารหลังเที่ยงคืน' where id = (select v from t where k = 'old')::uuid;
+select pg_temp.check((select count(*) from public.line_messages where patient_id = '00000000-0000-4000-8000-000000000103')
+                     = (select v from t where k = 'msgs')::int, 'preparation text sends no LINE message');
 insert into t select 'new', (public.reschedule_appointment((select v from t where k = 'old')::uuid, pg_temp.next_dow(1), '18:00')).id;
 select pg_temp.check((select status::text || ':' || rescheduled_to from public.appointments where id = (select v from t where k = 'old')::uuid)
                      = 'cancelled:' || (select v from t where k = 'new'), 'old appointment cancelled and linked to the new one');
 select pg_temp.check((select reason from public.appointments where id = (select v from t where k = 'new')::uuid) = 'ฟังผลเลือด', 'reason carried over');
+select pg_temp.check((select prep from public.appointments where id = (select v from t where k = 'new')::uuid) like 'งดน้ำ%', 'preparation text carried over');
 select pg_temp.check((select count(*) from public.line_messages where patient_id = '00000000-0000-4000-8000-000000000103')
                      = (select v from t where k = 'msgs')::int + 1, 'reschedule sends exactly one message');
 select pg_temp.check((select body from public.line_messages where patient_id = '00000000-0000-4000-8000-000000000103' order by id desc limit 1)

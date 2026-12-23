@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase'
 import { useApp } from '../lib/app'
 import { errMsg, thDate, thDateTime } from '../lib/util'
 import { Msg } from './common'
+import { PtPrintButton } from './PtNote'
 
 // Doctor's orders to the physiotherapy and X-ray departments. The
 // departments work them from their own pages (pages/Dept.tsx).
@@ -18,6 +19,7 @@ export interface Order {
 export interface PtSession {
   id: number; order_id: string; patient_id: string; visit_id: string | null; session_no: number; at: string; by: string
   pain_before: number | null; pain_after: number | null; minutes: number | null; treatment: string; note: string | null
+  subjective: string | null; objective: string | null; assessment: string | null; plan: string | null
   charge_id: number | null
 }
 
@@ -161,7 +163,7 @@ export function OrderHistory({ patientId }: { patientId: string }) {
               {o.indication && <p><b>ข้อบ่งชี้:</b> {o.indication}</p>}
               {o.result && <p><b>{o.dept === 'xray' ? 'ผลอ่านฟิล์ม' : 'สรุป'}:</b> {o.result} <span className="mut">— {names[o.result_by ?? ''] ?? ''} {o.result_at ? thDateTime(o.result_at) : ''}</span></p>}
               {o.cancelled_reason && <p className="mut">ยกเลิก: {o.cancelled_reason}</p>}
-              {ss.length > 0 && <SessionTable rows={ss} names={names} />}
+              {ss.length > 0 && <><SessionTable rows={ss} names={names} /><div className="row" style={{ marginTop: 8 }}><PtPrintButton orderId={o.id} /></div></>}
             </div>
           </details>
         )
@@ -173,14 +175,19 @@ export function OrderHistory({ patientId }: { patientId: string }) {
 export function SessionTable({ rows, names }: { rows: PtSession[]; names: Record<string, string> }) {
   return (
     <div className="scroll"><table className="pt-table">
-      <thead><tr><th>ครั้งที่</th><th>วันที่</th><th>ปวด ก่อน→หลัง</th><th>นาที</th><th>การรักษา</th><th>ผู้บันทึก</th></tr></thead>
+      <thead><tr><th>ครั้งที่</th><th>วันที่</th><th>ปวด ก่อน→หลัง</th><th>นาที</th><th>บันทึก / การรักษา</th><th>ผู้บันทึก</th></tr></thead>
       <tbody>{rows.map(s => (
         <tr key={s.id}>
           <td>{s.session_no}</td>
           <td>{thDateTime(s.at)}</td>
           <td><PainPair a={s.pain_before} b={s.pain_after} /></td>
           <td>{s.minutes ?? '-'}</td>
-          <td>{s.treatment}{s.note ? <div className="mut">{s.note}</div> : null}</td>
+          <td>
+            {([['S', s.subjective], ['O', s.objective], ['A', s.assessment]] as const).map(([k, t]) => t && <div key={k} className="pt-soap"><b>{k}</b> {t}</div>)}
+            <div className="pt-soap">{(s.subjective || s.objective || s.assessment || s.plan) && <b>Rx </b>}{s.treatment}</div>
+            {s.plan && <div className="pt-soap"><b>P</b> {s.plan}</div>}
+            {s.note && <div className="mut">{s.note}</div>}
+          </td>
           <td>{names[s.by] ?? '-'}</td>
         </tr>
       ))}</tbody>

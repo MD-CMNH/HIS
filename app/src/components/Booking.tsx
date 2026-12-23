@@ -3,8 +3,9 @@
 // (appt_day / appt_calendar), the same rules the booking guard enforces.
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
-import { addDays, APPT_REASONS, bkkToday, errMsg, thDay } from '../lib/util'
+import { addDays, APPT_PREP, APPT_REASONS, bkkToday, errMsg, thDay } from '../lib/util'
 import { Msg } from './common'
+import { SlipButton } from './ApptSlip'
 import type { CalDay, DaySlots, Patient } from '../lib/types'
 
 function useCalendar(from: string, days: number, reloadKey = 0) {
@@ -85,61 +86,80 @@ export function SlotPicker({ initial, shortcuts, onPick, reloadKey = 0, busy }: 
   )
 }
 
+/** What to do before coming: tap or type. Items are separated by a new line. */
+export function PrepPick({ value, onChange }: { value: string; onChange: (t: string) => void }) {
+  const now = value.split('\n').map(x => x.trim()).filter(Boolean)
+  return (
+    <div className="cc-g prep" role="group" aria-label="การเตรียมตัวก่อนมา">
+      <b>การเตรียมตัวก่อนมา<span className="mut">พิมพ์ในใบนัด ไม่ส่งทาง LINE</span></b>
+      <div className="chips">
+        {APPT_PREP.map(x => <button type="button" key={x} className={'chip' + (now.includes(x) ? ' on' : '')} aria-pressed={now.includes(x)}
+          onClick={() => onChange((now.includes(x) ? now.filter(y => y !== x) : [...now, x]).join('\n'))}>{x}</button>)}
+      </div>
+      <textarea aria-label="การเตรียมตัวก่อนมา" rows={Math.min(5, Math.max(1, now.length))} maxLength={500} value={value} onChange={e => onChange(e.target.value)} placeholder="แตะเลือก หรือพิมพ์เอง บรรทัดละข้อ" />
+    </div>
+  )
+}
+
 // Book one patient: reason + note, then a slot
 export function BookForm({ patient, initial, shortcuts, defaultReason = '', onBooked }: {
   patient: Pick<Patient, 'id' | 'full_name' | 'line_name'>
   initial?: string
   shortcuts?: { label: string; days: number }[]
   defaultReason?: string
-  onBooked?: (msg: string) => void
+  onBooked?: (msg: string, id: string) => void
 }) {
   const [reason, setReason] = useState(defaultReason)
   const [note, setNote] = useState('')
+  const [prep, setPrep] = useState('')
+  const [slip, setSlip] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [ok, setOk] = useState('')
   const [n, setN] = useState(0)
 
   const book = async (date: string, time: string) => {
-    setBusy(true); setErr(''); setOk('')
-    const { error } = await supabase.from('appointments').insert({
+    setBusy(true); setErr(''); setOk(''); setSlip('')
+    const { data, error } = await supabase.from('appointments').insert({
       patient_id: patient.id, appt_date: date, appt_time: time, via: 'T',
-      reason: reason.trim() || null, note: note.trim() || null,
-    })
+      reason: reason.trim() || null, note: note.trim() || null, prep: prep.trim() || null,
+    }).select('id').single()
     setBusy(false); setN(x => x + 1)
     if (error) { setErr(errMsg(error)); return }
     const m = `นัด ${patient.full_name} ${thDay(date)} ${time} น. แล้ว${patient.line_name ? ' · ส่งยืนยันทาง LINE' : ''}`
-    setOk(m); setNote(''); onBooked?.(m)
+    setOk(m); setNote(''); setPrep(''); setSlip(data.id); onBooked?.(m, data.id)
   }
 
   return (
     <div className="panel">
       <div className="g">
-        <label>เหตุผลที่นัด (ไม่ส่งทาง LINE)
+        <label>เหตุผลที่นัด (พิมพ์ในใบนัด ไม่ส่งทาง LINE)
           <input list="appt-reasons" value={reason} maxLength={200} onChange={e => setReason(e.target.value)} />
         </label>
-        <label>หมายเหตุถึงทีม
-          <input value={note} maxLength={1000} onChange={e => setNote(e.target.value)} placeholder="เช่น งดอาหารก่อนเจาะเลือด" />
+        <label>หมายเหตุถึงทีม (ไม่พิมพ์ในใบนัด)
+          <input value={note} maxLength={1000} onChange={e => setNote(e.target.value)} placeholder="เช่น โทรเตือนผ่านลูกสาว" />
         </label>
       </div>
       <datalist id="appt-reasons">{APPT_REASONS.map(r => <option key={r} value={r} />)}</datalist>
+      <PrepPick value={prep} onChange={setPrep} />
       <div style={{ marginTop: 10 }}>
         <SlotPicker initial={initial} shortcuts={shortcuts} onPick={book} busy={busy} reloadKey={n} />
       </div>
       <Msg err={err} ok={ok} />
+      {slip && <SlipButton id={slip} />}
     </div>
   )
 }
 
 // Move an existing appointment (one message to the patient)
-export function MoveForm({ id, initial, onDone }: { id: string; initial: string; onDone: (msg: string) => void }) {
+export function MoveForm({ id, initial, onDone }: { id: string; initial: string; onDone: (msg: string, id: string) => void }) {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const move = async (date: string, time: string) => {
     setBusy(true); setErr('')
-    const { error } = await supabase.rpc('reschedule_appointment', { p_id: id, p_date: date, p_time: time })
+    const { data, error } = await supabase.rpc('reschedule_appointment', { p_id: id, p_date: date, p_time: time })
     setBusy(false)
-    if (error) setErr(errMsg(error)); else onDone(`เลื่อนนัดเป็น ${thDay(date)} ${time} น. แล้ว`)
+    if (error) setErr(errMsg(error)); else onDone(`เลื่อนนัดเป็น ${thDay(date)} ${time} น. แล้ว`, (data as { id: string }).id)
   }
   return (
     <div className="panel" style={{ marginTop: 8 }}>

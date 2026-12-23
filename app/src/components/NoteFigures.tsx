@@ -1,4 +1,8 @@
-// Line drawings for the printed progress note: brain and spine.
+// Pieces of the printed handwriting sheets: QR, paper guide, body, brain and spine.
+import qrcode from 'qrcode-generator'
+import { type PAPER_TH } from '../lib/util'
+
+export type Paper = keyof typeof PAPER_TH
 const INK = { fill: 'none', stroke: '#555', strokeWidth: 1.3, strokeLinecap: 'round', strokeLinejoin: 'round' } as const
 const FAINT = '#999'
 
@@ -116,3 +120,47 @@ function SpineSide() {
   )
 }
 export const Spine = () => <><SpineBack /><SpineSide /></>
+
+export function Qr({ text }: { text: string }) {
+  const q = qrcode(0, 'M')
+  q.addData(text); q.make()
+  const n = q.getModuleCount()
+  let d = ''
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) d += `M${x} ${y}h1v1h-1z`
+  return <svg className="pn-qr" viewBox={`-2 -2 ${n + 4} ${n + 4}`} role="img" aria-label="QR สำหรับอัปโหลดใบนี้" shapeRendering="crispEdges"><path d={d} fill="#000" /></svg>
+}
+
+/** Faint guide drawn as SVG, so it prints even with "background graphics" off */
+export function Guide({ paper, id }: { paper: Paper; id: string }) {
+  if (paper === 'none') return null
+  return (
+    <svg className="pn-guide" aria-hidden="true">
+      <defs>
+        {paper === 'dots'
+          ? <pattern id={id} width="5mm" height="5mm" patternUnits="userSpaceOnUse"><circle cx="2.5mm" cy="2.5mm" r="0.22mm" fill="#999" /></pattern>
+          : <pattern id={id} width="8mm" height="8mm" patternUnits="userSpaceOnUse"><rect y="7.8mm" width="8mm" height="0.2mm" fill="#c4c4c4" /></pattern>}
+      </defs>
+      <rect width="100%" height="100%" fill={`url(#${id})`} />
+    </svg>
+  )
+}
+
+const HALF = 'M108 55L109 68C122 74 140 76 146 90C152 108 154 130 158 152C162 172 166 190 170 205C174 212 175 222 171 230C167 234 162 230 160 222C156 208 150 190 146 172C142 156 138 140 134 124C132 140 131 150 131 160C132 180 138 195 138 215C138 250 130 280 128 300C129 325 126 350 121 380C123 388 130 394 132 400C126 405 114 404 109 400C108 385 110 350 107 325C106 300 104 260 100 232'
+
+export function Body({ back }: { back?: boolean }) {
+  return (
+    <figure>
+      <svg viewBox="15 0 170 412" aria-hidden="true">
+        <g fill="none" stroke="#555" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
+          <ellipse cx="100" cy="32" rx="19" ry="25" />
+          <path d={HALF} /><path d={HALF} transform="translate(200 0) scale(-1 1)" />
+          {back
+            ? <path d="M100 70V196M84 92C88 104 90 112 88 122M116 92C112 104 110 112 112 122M82 226C88 234 96 234 100 228C104 234 112 234 118 226" stroke="#999" />
+            : <path d="M92 29h3M105 29h3M100 31v7M95 45q5 3 10 0M85 78Q93 82 97 80M115 78Q107 82 103 80M99 176h2" stroke="#999" />}
+        </g>
+        <text x="26" y="150">{back ? 'L' : 'R'}</text><text x="166" y="150">{back ? 'R' : 'L'}</text>
+      </svg>
+      <figcaption>{back ? 'ด้านหลัง' : 'ด้านหน้า'}</figcaption>
+    </figure>
+  )
+}

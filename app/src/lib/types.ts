@@ -219,6 +219,8 @@ export interface Appointment {
   status: 'booked' | 'checked' | 'noshow' | 'cancelled'
   reason: string | null
   note: string | null
+  prep: string | null
+  created_by: string | null
   confirmed_at: string | null
   cancel_reason: string | null
   rescheduled_to: string | null

@@ -101,6 +101,10 @@ export const thDay = (d: string) =>
   new Date(d + 'T00:00:00').toLocaleDateString('th-TH', { weekday: 'short', day: 'numeric', month: 'short' })
 
 export const APPT_STATUS_TH = { booked: 'รอมา', checked: 'มาแล้ว', noshow: 'ไม่มาตามนัด', cancelled: 'ยกเลิก' } as const
+export const PAPER_TH = { dots: 'จุดจาง ๆ', lines: 'เส้นบรรทัด', none: 'ไม่มีลาย' } as const
+
+/** What the patient does before coming; printed on the appointment slip */
+export const APPT_PREP = ['งดน้ำงดอาหารหลังเที่ยงคืน', 'เจาะเลือดก่อนพบแพทย์', 'นำยาที่ใช้อยู่มาด้วยทั้งหมด', 'นำผลตรวจ / ฟิล์มเดิมมาด้วย', 'พาญาติหรือผู้ดูแลมาด้วย', 'ไม่ควรขับรถมาเอง', 'สระผมให้สะอาดและแห้ง ไม่ใส่น้ำมันหรือเจล (ตรวจ EEG)', 'สวมเสื้อผ้าหลวมสบาย (กายภาพ)']
 export const APPT_REASONS = ['ติดตามอาการ', 'ฟังผลตรวจ', 'ติดตามโรคเรื้อรัง', 'ฉีดยา / วัคซีน', 'ทำแผล', 'ตรวจสุขภาพ', 'รับยาต่อเนื่อง']
 
 export const CAT_TH: Record<Category, string> = {

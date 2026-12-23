@@ -1,5 +1,5 @@
 import { age, cidOk } from './util'
-import type { IdType, NoIdReason, Patient } from './types'
+import type { Drug, DrugGroup, IdType, NoIdReason, Patient } from './types'
 
 export const ID_TYPE_TH: Record<IdType, string> = {
   thai: 'บัตรประชาชนไทย', pink: 'บัตรหัว 0 / บัตรชมพู', passport: 'พาสปอร์ต', none: 'ไม่มีเอกสาร',
@@ -80,4 +80,11 @@ export function patientFilter(q: string): string {
   if (/^\d+$/.test(code)) or.push(`hn.eq.${code.padStart(6, '0')}`, `cid.eq.${code}`)
   if (/^[A-Za-z0-9]{5,20}$/.test(code)) or.push(`passport_no.eq.${code.toUpperCase()}`)
   return or.join(',')
+}
+
+/** The allergy line of a printed sheet */
+export function allergyText(p: Pick<Patient, 'allergy_status'>, rows: { agent: string; reaction: string | null }[], drugs: Drug[], groups: DrugGroup[]): string {
+  const name = (a: string) => (a.startsWith('g:') ? groups.find(g => g.code === a.slice(2))?.name : drugs.find(x => x.code === a.slice(2))?.name) ?? a
+  return p.allergy_status === 'none' ? 'ไม่มีประวัติแพ้ยา (ซักแล้ว)'
+    : rows.length ? rows.map(a => `${name(a.agent)}${a.reaction ? ` (${a.reaction})` : ''}`).join(', ') : 'มีประวัติแพ้ยา แต่ยังไม่ได้ระบุยา'
 }

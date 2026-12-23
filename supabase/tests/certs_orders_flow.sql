@@ -108,7 +108,10 @@ select pg_temp.check((select visit_id from public.pt_sessions limit 1) = (select
 select pg_temp.check((select count(*) from public.visit_charges x join public.services s on s.id = x.service_id
   where x.visit_id = (select id from v1) and s.code = 'PT') = 1
   and (select charge_id from public.pt_sessions limit 1) is not null, 'session puts the PT fee on the visit');
-select public.record_pt_session((select id from pt), 6, 4, 45, 'same', 'ดีขึ้น');
+select public.record_pt_session((select id from pt), 6, 4, 45, 'same', 'ดีขึ้น',
+  '{"s":"อาการวันนี้: ดีขึ้น","o":" ","a":"ทนต่อการรักษา: ดี","p":"แผน: ทำต่อแผนเดิม"}');
+select pg_temp.check((select subjective = 'อาการวันนี้: ดีขึ้น' and objective is null and assessment is not null and plan = 'แผน: ทำต่อแผนเดิม'
+  from public.pt_sessions where session_no = 2), 'physio progress note S/O/A/P saved, blank part left empty');
 select public.record_pt_session((select id from pt), 4, 2, 40, 'same', null);
 select pg_temp.check((select status from public.service_orders where id = (select id from pt)) = 'done', 'course done after 3 sessions');
 select pg_temp.check((select sum(x.qty) from public.visit_charges x join public.services s on s.id = x.service_id

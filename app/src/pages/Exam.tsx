@@ -5,6 +5,7 @@ import { errMsg, FREQ_PER_DAY, FREQ_TH, MEAL_TH, rxLabel } from '../lib/util'
 import { CallButton, Msg, PatientBanner, usePicked, VisitList } from '../components/common'
 import PatientRecord from '../components/PatientRecord'
 import { BookForm } from '../components/Booking'
+import { SlipButton } from '../components/ApptSlip'
 import { Charges } from '../components/Charges'
 import { CertSection } from '../components/Certs'
 import { ReferralSection } from '../components/Referrals'
@@ -282,15 +283,15 @@ const FOLLOW_UP = [
 
 function FollowUp({ v }: { v: QueueRow }) {
   const [open, setOpen] = useState(false)
-  const [booked, setBooked] = useState('')
+  const [booked, setBooked] = useState({ m: '', id: '' })
   return (
     <>
       <h3 style={{ marginTop: 16 }}>นัดติดตาม</h3>
-      {booked && <Msg ok={booked} />}
+      {booked.id && <><Msg ok={booked.m} /><p><SlipButton id={booked.id} /></p></>}
       {!open
         ? <button onClick={() => setOpen(true)}>นัดครั้งถัดไป</button>
         : <BookForm patient={{ id: v.patient_id, full_name: v.full_name, line_name: v.has_line ? 'LINE' : null }}
-            shortcuts={FOLLOW_UP} defaultReason="ติดตามอาการ" onBooked={m => { setBooked(m); setOpen(false) }} />}
+            shortcuts={FOLLOW_UP} defaultReason="ติดตามอาการ" onBooked={(m, id) => { setBooked({ m, id }); setOpen(false) }} />}
     </>
   )
 }

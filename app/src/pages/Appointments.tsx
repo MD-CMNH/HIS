@@ -5,6 +5,7 @@ import { addDays, APPT_STATUS_TH, bkkToday, CHANNEL_TH, DOW_TH, errMsg, thDate, 
 import { patientFilter } from '../lib/patientId'
 import { Msg } from '../components/common'
 import { BookForm, MoveForm, WeekStrip } from '../components/Booking'
+import { SlipButton } from '../components/ApptSlip'
 import type { Appointment, Closure, Hours, Patient, QueuePolicy } from '../lib/types'
 
 type Row = Appointment & { patients: Pick<Patient, 'hn' | 'full_name' | 'phone' | 'line_name'> | null }
@@ -23,6 +24,7 @@ export default function Appointments() {
   const [n, setN] = useState(0)
   const [err, setErr] = useState('')
   const [ok, setOk] = useState('')
+  const [slip, setSlip] = useState('') // just moved: offer its new slip
   const reload = () => setN(x => x + 1)
 
   const load = useCallback(async () => {
@@ -36,7 +38,7 @@ export default function Appointments() {
   useEffect(() => { void load() }, [load, n])
 
   const act = async (p: PromiseLike<{ error: unknown }>, msg: string) => {
-    setErr(''); setOk('')
+    setErr(''); setOk(''); setSlip('')
     const { error } = await p
     if (error) setErr(errMsg(error)); else { setOk(msg); reload() }
   }
@@ -74,7 +76,7 @@ export default function Appointments() {
       <div className="noprint"><WeekStrip from={from} day={day} onDay={setDay} reloadKey={n} /></div>
 
       {settings && <Settings onChange={reload} onGo={d => { setDay(d); setSettings(false) }} />}
-      {adding && <NewAppointment day={day} onBooked={m => { setOk(m); reload() }} />}
+      {adding && <NewAppointment day={day} onBooked={() => { setOk(''); setSlip(''); reload() }} />}
 
       <h2 style={{ marginTop: 16 }}>นัดหมาย{DOW_TH[new Date(day + 'T00:00:00Z').getUTCDay()]} {thDate(day)}</h2>
       {closed && <div className="alert soft"><b>คลินิกปิดวันนี้: {closed}</b>{live.some(r => r.status === 'booked') && 'ยังมีนัดค้างอยู่ด้านล่าง ต้องโทรแจ้งและเลื่อนนัด'}</div>}
@@ -85,6 +87,7 @@ export default function Appointments() {
         <div><b>{live.filter(r => r.status === 'noshow').length}</b>ไม่มาตามนัด</div>
       </div>
       <Msg err={err} ok={ok} />
+      {slip && <p className="noprint"><SlipButton id={slip} /></p>}
       <div className="row noprint">
         <label className="radio"><input type="checkbox" checked={onlyUnconfirmed} onChange={e => setOnlyUnconfirmed(e.target.checked)} />เฉพาะที่ยังไม่ยืนยัน (ไว้โทรเตือน)</label>
         <label className="radio"><input type="checkbox" checked={showAll} onChange={e => setShowAll(e.target.checked)} />แสดงที่ยกเลิก</label>
@@ -102,7 +105,7 @@ export default function Appointments() {
                   {a.patients?.full_name}
                   <div className="mut">HN {a.patients?.hn}{a.patients?.phone ? ` · ${a.patients.phone}` : ''}{a.patients?.line_name ? ' · LINE' : ''}</div>
                 </td>
-                <td>{a.reason ?? <span className="mut">-</span>}{a.note && <div className="mut">{a.note}</div>}</td>
+                <td>{a.reason ?? <span className="mut">-</span>}{a.prep && <div className="pt-soap">เตรียมตัว: {a.prep.split('\n').join(' · ')}</div>}{a.note && <div className="mut">{a.note}</div>}</td>
                 <td>{a.via === 'L' ? 'LINE' : 'เจ้าหน้าที่'}</td>
                 <td>
                   {APPT_STATUS_TH[a.status]}
@@ -115,6 +118,7 @@ export default function Appointments() {
                     <div className="row">
                       {day === today && can('reception') && <button className="mint" onClick={() => checkIn(a)}>เช็คอิน</button>}
                       {can('reception', 'nurse', 'doctor') && <>
+                        <SlipButton id={a.id} link />
                         {!a.confirmed_at && <button className="link" onClick={() => confirmByPhone(a)}>ยืนยันทางโทรศัพท์</button>}
                         <button className="link" onClick={() => setMoving(moving === a.id ? null : a.id)}>เลื่อน</button>
                         <button className="link" onClick={() => cancel(a)}>ยกเลิก</button>
@@ -125,7 +129,7 @@ export default function Appointments() {
               </tr>
               {moving === a.id && (
                 <tr className="noprint"><td colSpan={6}>
-                  <MoveForm id={a.id} initial={day} onDone={m => { setMoving(null); setOk(m); reload() }} />
+                  <MoveForm id={a.id} initial={day} onDone={(m, id) => { setMoving(null); setOk(m); setSlip(id); reload() }} />
                 </td></tr>
               )}
               </Fragment>
@@ -139,7 +143,7 @@ export default function Appointments() {
   )
 }
 
-function NewAppointment({ day, onBooked }: { day: string; onBooked: (m: string) => void }) {
+function NewAppointment({ day, onBooked }: { day: string; onBooked: () => void }) {
   const [q, setQ] = useState('')
   const [found, setFound] = useState<Patient[]>([])
   const [p, setP] = useState<Patient | null>(null)

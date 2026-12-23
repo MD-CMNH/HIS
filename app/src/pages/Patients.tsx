@@ -13,6 +13,7 @@ import { Msg, PatientBanner } from '../components/common'
 import { Barcode } from '../components/Barcode'
 import LineLinks from '../components/LineLinks'
 import PatientRecord from '../components/PatientRecord'
+import { SlipButton } from '../components/ApptSlip'
 import { BookForm, MoveForm } from '../components/Booking'
 import type { Appointment, Patient, Visit } from '../lib/types'
 
@@ -221,6 +222,7 @@ function PatientDetail({ p, onChange }: { p: Patient; onChange: (p: Patient) => 
             <b>{thDay(a.appt_date)} {a.appt_time.slice(0, 5)} น.</b>
             <span className="mut">{a.reason ?? ''}{a.via === 'L' ? ' · จองทาง LINE' : ''}{a.confirmed_at ? ' · ยืนยันแล้ว' : ''}</span>
             {front && <>
+              <SlipButton id={a.id} link />
               <button className="link" onClick={() => setMoving(moving === a.id ? null : a.id)}>เลื่อน</button>
               <button className="link" onClick={() => cancelAppt(a)}>ยกเลิก</button>
             </>}

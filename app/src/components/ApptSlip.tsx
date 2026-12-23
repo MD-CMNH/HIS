@@ -31,7 +31,8 @@ export function SlipButton({ id, link }: { id: string; link?: boolean }) {
 type Row = Appointment & { patients: Pick<Patient, 'hn' | 'full_name' | 'line_name'> }
 
 function Slip({ id, onClose }: { id: string; onClose: () => void }) {
-  const { policy } = useApp()
+  const { policy, can } = useApp()
+  const edit = can('reception', 'nurse', 'doctor') // who may change an appointment
   const [d, setD] = useState<{ a: Row; clinic: Clinic; by: string } | null>(null)
   const [prep, setPrep] = useState('')
   const [err, setErr] = useState('')
@@ -58,7 +59,7 @@ function Slip({ id, onClose }: { id: string; onClose: () => void }) {
   const doPrint = async () => {
     if (!d) return
     const t = prep.trim() || null
-    if (t !== d.a.prep) { // keep what was printed, for reprints
+    if (edit && t !== d.a.prep) { // keep what was printed, for reprints
       const { error } = await supabase.from('appointments').update({ prep: t }).eq('id', id)
       if (error) { setErr(errMsg(error)); return }
       setD({ ...d, a: { ...d.a, prep: t } })
@@ -82,7 +83,7 @@ function Slip({ id, onClose }: { id: string; onClose: () => void }) {
           <button className="pri" disabled={!d} onClick={() => void doPrint()}><Printer size={18} aria-hidden="true" /> พิมพ์</button>
           <button onClick={onClose} aria-label="ปิด"><X size={20} /></button>
         </span>
-        <div className="slip-prep"><PrepPick value={prep} onChange={setPrep} /></div>
+        {edit && <div className="slip-prep"><PrepPick value={prep} onChange={setPrep} /></div>}
       </div>
       <Msg err={err} />
       {a && c && (

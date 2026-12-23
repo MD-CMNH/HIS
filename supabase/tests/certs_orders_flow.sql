@@ -161,6 +161,27 @@ select pg_temp.as_user(9);
 select pg_temp.check((select count(*) from public.service_orders) = 0, 'other clinic reads no orders');
 select pg_temp.must_fail($$select public.record_pt_session((select id from pt), 1, 1, 1, 'x', null)$$, '%ไม่พบคำสั่ง%');
 
+-- ---------------------------------------------------------------- physio books the next session
+select pg_temp.as_user(5);
+create temp table slot as select c.day as d, (select x ->> 'time' from jsonb_array_elements(public.appt_day(c.day) -> 'slots') x limit 1) as t
+  from public.appt_calendar(private.today() + 1, 14) c where c.closed is null and c.capacity > 0 limit 1;
+insert into public.appointments (patient_id, appt_date, appt_time, via, reason, prep)
+  select '00000000-0000-4000-8000-000000000101', d, t::time, 'T', 'กายภาพ', 'สวมเสื้อผ้าหลวมสบาย' from slot;
+select pg_temp.check((select count(*) from public.appointments where reason = 'กายภาพ') = 1, 'physio books the next session');
+-- a patient on LINE gets the confirmation, but physio cannot write messages directly
+reset role; update public.patients set line_name = 'ทดสอบ' where id = '00000000-0000-4000-8000-000000000103'; set role authenticated;
+insert into public.appointments (patient_id, appt_date, appt_time, via, reason)
+  select '00000000-0000-4000-8000-000000000103', d, t::time, 'T', 'กายภาพ LINE' from slot;
+select pg_temp.check((select count(*) from public.line_messages m join public.appointments a on a.id = m.appointment_id where a.reason = 'กายภาพ LINE') = 1,
+  'booking by physio confirms over LINE');
+select pg_temp.must_fail($$insert into public.line_messages (clinic_id, patient_id, body)
+  values ('00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000103', 'x')$$, '%row-level security%');
+update public.appointments set status = 'cancelled' where reason = 'กายภาพ';
+select pg_temp.check((select status from public.appointments where reason = 'กายภาพ') = 'booked', 'physio cannot cancel');
+select pg_temp.as_user(6);
+select pg_temp.must_fail($$insert into public.appointments (patient_id, appt_date, appt_time, via)
+  select '00000000-0000-4000-8000-000000000102', d, t::time, 'T' from slot$$, '%row-level security%');
+
 reset role;
 rollback;
 \echo CERT AND ORDER TESTS PASSED

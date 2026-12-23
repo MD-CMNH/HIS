@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useApp } from '../lib/app'
-import { dayStart, bkkToday, errMsg, minsSince, thDate, thDateTime } from '../lib/util'
+import { dayStart, bkkToday, errMsg, minsSince, thDate, thDateTime, thDay } from '../lib/util'
 import { ageTh } from '../lib/patientId'
 import { Msg, PatientBanner } from '../components/common'
 import { Charges } from '../components/Charges'
@@ -10,8 +10,10 @@ import PatientRecord, { OrderFiles } from '../components/PatientRecord'
 import { PtPrintButton, PtSoapFields } from '../components/PtNote'
 import { TREATMENTS, toggleTreatment, treatmentOn, type PtSoap } from '../lib/ptnote'
 import { ORDER_STATUS_TH, SessionTable, type Dept, type Order, type PtSession } from '../components/Orders'
-import type { Patient } from '../lib/types'
+import type { Appointment, Patient } from '../lib/types'
 import { PtFiles } from './NoteScan'
+import { BookForm } from '../components/Booking'
+import { SlipButton } from '../components/ApptSlip'
 
 // Physiotherapy / X-ray department: work list of doctors' orders, then
 // record sessions (physio) or attach images and report (X-ray).
@@ -226,7 +228,45 @@ function Physio({ o, onDone }: { o: Order; onDone: (m: string) => void }) {
         <summary>ใบที่เขียนมือ (ถ่ายรูปเก็บเข้าคอร์สนี้)</summary>
         <div style={{ marginTop: 10 }}><PtFiles orderId={o.id} patientId={o.patient_id} visitId={o.visit_id} /></div>
       </details>
+      <NextSession o={o} />
       <Billing patientId={o.patient_id} n={bill} />
+    </>
+  )
+}
+
+const NEXT = [{ label: 'อีก 2 วัน', days: 2 }, { label: 'อีก 3 วัน', days: 3 }, { label: '1 สัปดาห์', days: 7 }, { label: '2 สัปดาห์', days: 14 }]
+
+/** Coming appointments of the patient, and booking the next session */
+function NextSession({ o }: { o: Order }) {
+  const [p, setP] = useState<Pick<Patient, 'id' | 'full_name' | 'line_name'> | null>(null)
+  const [appts, setAppts] = useState<Appointment[]>([])
+  const [open, setOpen] = useState(false)
+  const [ok, setOk] = useState('')
+  const [err, setErr] = useState('')
+  const load = useCallback(async () => {
+    const [a, b] = await Promise.all([
+      supabase.from('patients').select('id, full_name, line_name').eq('id', o.patient_id).single(),
+      supabase.from('appointments').select('*').eq('patient_id', o.patient_id).eq('status', 'booked').gte('appt_date', bkkToday()).order('appt_date').order('appt_time'),
+    ])
+    const e = a.error ?? b.error
+    if (e) { setErr(errMsg(e)); return }
+    setP(a.data as typeof p); setAppts(b.data as Appointment[]); setErr('')
+  }, [o.patient_id])
+  useEffect(() => { void load() }, [load])
+  return (
+    <>
+      <h3 style={{ marginTop: 16 }}>นัดครั้งหน้า</h3>
+      <Msg err={err} ok={ok} />
+      {appts.map(a => (
+        <div key={a.id} className="row">
+          <b>{thDay(a.appt_date)} {a.appt_time.slice(0, 5)} น.</b><span className="mut">{a.reason}</span><SlipButton id={a.id} />
+        </div>
+      ))}
+      {!open
+        ? <p><button disabled={!p} onClick={() => { setOpen(true); setOk('') }}>+ นัดครั้งหน้า</button></p>
+        : p && <BookForm patient={p} initial={bkkToday(1)} shortcuts={NEXT} defaultReason={`กายภาพ: ${o.item}`.slice(0, 200)}
+            onBooked={m => { setOk(m); setOpen(false); void load() }} />}
+      {appts.length > 0 && <p className="mut">เลื่อนหรือยกเลิกนัด ให้แจ้งเวชระเบียน พยาบาล หรือแพทย์</p>}
     </>
   )
 }

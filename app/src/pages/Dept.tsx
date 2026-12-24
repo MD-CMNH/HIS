@@ -12,7 +12,7 @@ import { TREATMENTS, toggleTreatment, treatmentOn, type PtSoap } from '../lib/pt
 import { ORDER_STATUS_TH, SessionTable, type Dept, type Order, type PtSession } from '../components/Orders'
 import type { Appointment, Patient } from '../lib/types'
 import { PtFiles } from './NoteScan'
-import { BookForm } from '../components/Booking'
+import { BookForm, MoveForm } from '../components/Booking'
 import { SlipButton } from '../components/ApptSlip'
 
 // Physiotherapy / X-ray department: work list of doctors' orders, then
@@ -241,6 +241,7 @@ function NextSession({ o }: { o: Order }) {
   const [p, setP] = useState<Pick<Patient, 'id' | 'full_name' | 'line_name'> | null>(null)
   const [appts, setAppts] = useState<Appointment[]>([])
   const [open, setOpen] = useState(false)
+  const [moving, setMoving] = useState('')
   const [ok, setOk] = useState('')
   const [err, setErr] = useState('')
   const load = useCallback(async () => {
@@ -253,20 +254,31 @@ function NextSession({ o }: { o: Order }) {
     setP(a.data as typeof p); setAppts(b.data as Appointment[]); setErr('')
   }, [o.patient_id])
   useEffect(() => { void load() }, [load])
+  const cancel = async (a: Appointment) => {
+    const why = prompt(`ยกเลิกนัด ${thDay(a.appt_date)} ${a.appt_time.slice(0, 5)} น.${a.reason ? ` (${a.reason})` : ''}\nเหตุผล (ไม่บังคับ):`, '')
+    if (why === null) return
+    setOk('')
+    const { error } = await supabase.from('appointments').update({ status: 'cancelled', cancel_reason: why.trim() || 'ยกเลิกโดยเจ้าหน้าที่' }).eq('id', a.id)
+    if (error) setErr(errMsg(error)); else { setOk('ยกเลิกนัดแล้ว'); setMoving(''); void load() }
+  }
   return (
     <>
       <h3 style={{ marginTop: 16 }}>นัดครั้งหน้า</h3>
       <Msg err={err} ok={ok} />
       {appts.map(a => (
-        <div key={a.id} className="row">
-          <b>{thDay(a.appt_date)} {a.appt_time.slice(0, 5)} น.</b><span className="mut">{a.reason}</span><SlipButton id={a.id} />
+        <div key={a.id} style={{ marginBottom: 8 }}>
+          <div className="row">
+            <b>{thDay(a.appt_date)} {a.appt_time.slice(0, 5)} น.</b><span className="mut">{a.reason}</span><SlipButton id={a.id} />
+            <button className="link" onClick={() => { setOpen(false); setMoving(moving === a.id ? '' : a.id) }}>เลื่อน</button>
+            <button className="link" onClick={() => void cancel(a)}>ยกเลิก</button>
+          </div>
+          {moving === a.id && <MoveForm id={a.id} initial={a.appt_date} onDone={m => { setMoving(''); setOk(m); void load() }} />}
         </div>
       ))}
       {!open
-        ? <p><button disabled={!p} onClick={() => { setOpen(true); setOk('') }}>+ นัดครั้งหน้า</button></p>
+        ? <p><button disabled={!p} onClick={() => { setOpen(true); setMoving(''); setOk('') }}>+ นัดครั้งหน้า</button></p>
         : p && <BookForm patient={p} initial={bkkToday(1)} shortcuts={NEXT} defaultReason={`กายภาพ: ${o.item}`.slice(0, 200)}
             onBooked={m => { setOk(m); setOpen(false); void load() }} />}
-      {appts.length > 0 && <p className="mut">เลื่อนหรือยกเลิกนัด ให้แจ้งเวชระเบียน พยาบาล หรือแพทย์</p>}
     </>
   )
 }

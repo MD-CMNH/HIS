@@ -32,7 +32,7 @@ type Row = Appointment & { patients: Pick<Patient, 'hn' | 'full_name' | 'line_na
 
 function Slip({ id, onClose }: { id: string; onClose: () => void }) {
   const { policy, can } = useApp()
-  const edit = can('reception', 'nurse', 'doctor') // who may change an appointment
+  const edit = can('reception', 'nurse', 'doctor', 'physio') // who may change an appointment
   const [d, setD] = useState<{ a: Row; clinic: Clinic; by: string } | null>(null)
   const [prep, setPrep] = useState('')
   const [err, setErr] = useState('')

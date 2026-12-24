@@ -176,8 +176,21 @@ select pg_temp.check((select count(*) from public.line_messages m join public.ap
   'booking by physio confirms over LINE');
 select pg_temp.must_fail($$insert into public.line_messages (clinic_id, patient_id, body)
   values ('00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000103', 'x')$$, '%row-level security%');
+create temp table slot2 as select c.day as d, (select x ->> 'time' from jsonb_array_elements(public.appt_day(c.day) -> 'slots') x limit 1) as t
+  from public.appt_calendar((select d + 1 from slot), 14) c where c.closed is null and c.capacity > 0 limit 1;
+select pg_temp.as_user(6);
 update public.appointments set status = 'cancelled' where reason = 'กายภาพ';
-select pg_temp.check((select status from public.appointments where reason = 'กายภาพ') = 'booked', 'physio cannot cancel');
+select pg_temp.check((select status from public.appointments where reason = 'กายภาพ') = 'booked', 'radiology cannot cancel');
+select pg_temp.must_fail($$select public.reschedule_appointment((select id from public.appointments where reason = 'กายภาพ'), (select d from slot2), (select t::time from slot2))$$, '%ไม่มีสิทธิ์%');
+select pg_temp.as_user(5);
+select public.reschedule_appointment((select id from public.appointments where reason = 'กายภาพ'), (select d from slot2), (select t::time from slot2));
+select pg_temp.check((select appt_date from public.appointments where reason = 'กายภาพ' and status = 'booked') = (select d from slot2), 'physio moves an appointment');
+update public.appointments set status = 'cancelled', cancel_reason = 'x' where reason = 'กายภาพ' and status = 'booked';
+select pg_temp.check((select count(*) from public.appointments where reason = 'กายภาพ' and status = 'booked') = 0, 'physio cancels an appointment');
+-- LINE patient: move and cancel tell the patient too
+select public.reschedule_appointment((select id from public.appointments where reason = 'กายภาพ LINE'), (select d from slot2), (select t::time from slot2));
+update public.appointments set status = 'cancelled' where reason = 'กายภาพ LINE' and status = 'booked';
+select pg_temp.check((select count(*) from public.line_messages where patient_id = '00000000-0000-4000-8000-000000000103' and (body like 'เลื่อนนัด%' or body like 'ยกเลิกนัด%')) = 2, 'patient is told of both');
 select pg_temp.as_user(6);
 select pg_temp.must_fail($$insert into public.appointments (patient_id, appt_date, appt_time, via)
   select '00000000-0000-4000-8000-000000000102', d, t::time, 'T' from slot$$, '%row-level security%');

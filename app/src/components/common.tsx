@@ -3,7 +3,8 @@ import { Megaphone } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useApp } from '../lib/app'
 import { errMsg, minsSince, RIGHTS_TH, STATION_TH } from '../lib/util'
-import { ageTh, docBadge, NO_ID_TH } from '../lib/patientId'
+import { agentName, ageTh, docBadge, NO_ID_TH } from '../lib/patientId'
+import { AllergyEditor } from './Allergies'
 import type { Allergy, Patient, QueueRow, VisitStatus } from '../lib/types'
 
 export function Msg({ err, ok }: { err?: string; ok?: string }) {
@@ -46,7 +47,9 @@ export function usePicked(status: VisitStatus) {
 // Patient identity banner: name, HN, age, rights and allergies in red.
 // Opening it writes a 'view' entry to the audit log (PDPA access trail).
 export function PatientBanner({ patientId, context, visit }: { patientId: string; context: string; visit?: QueueRow }) {
-  const { drugs, groups } = useApp()
+  const { drugs, groups, can } = useApp()
+  const [edit, setEdit] = useState(false)
+  const [tick, setTick] = useState(0) // after an allergy change
   const [p, setP] = useState<Patient | null>(null)
   const [al, setAl] = useState<Allergy[]>([])
   const [meds, setMeds] = useState<number[]>([])
@@ -63,16 +66,13 @@ export function PatientBanner({ patientId, context, visit }: { patientId: string
       if (!live) return
       if (a.error) { setErr(errMsg(a.error)); return }
       setP(a.data as Patient); setAl((b.data ?? []) as Allergy[]); setMeds((c.data ?? []).map(x => x.drug_id as number))
-      await supabase.rpc('log_patient_view', { p_patient: patientId, p_context: context })
+      if (!tick) await supabase.rpc('log_patient_view', { p_patient: patientId, p_context: context })
     })()
     return () => { live = false }
-  }, [patientId, context])
+  }, [patientId, context, tick])
 
   if (err) return <Msg err={err} />
   if (!p) return <div className="ban mut">กำลังโหลด…</div>
-  const agentName = (a: string) => a.startsWith('g:')
-    ? groups.find(g => g.code === a.slice(2))?.name ?? a
-    : drugs.find(d => d.code === a.slice(2))?.name ?? a
 
   return (
     <div className="ban">
@@ -92,10 +92,12 @@ export function PatientBanner({ patientId, context, visit }: { patientId: string
         {p.allergy_status === 'none'
           ? <span className="chip ok">ไม่มีประวัติแพ้ยา (ซักแล้ว)</span>
           : al.length
-            ? al.map(a => <span key={a.id} className="chip bad">⚠ แพ้ {agentName(a.agent)}: {a.reaction}</span>)
+            ? al.map(a => <span key={a.id} className="chip bad">⚠ แพ้ {agentName(a.agent, drugs, groups)}: {a.reaction}</span>)
             : <span className="chip bad">⚠ มีประวัติแพ้ยา แต่ยังไม่ได้ระบุยา ตรวจสอบก่อนสั่งหรือจ่ายยา</span>}
         {meds.map(m => <span key={m} className="chip">ยาประจำ: {drugs.find(d => d.id === m)?.name ?? m}</span>)}
+        {!edit && can('reception', 'nurse', 'doctor', 'pharmacist') && <button type="button" className="link" onClick={() => setEdit(true)}>แก้ประวัติแพ้ยา</button>}
       </div>
+      {edit && <AllergyEditor p={p} rows={al} onChange={() => setTick(t => t + 1)} onClose={() => setEdit(false)} />}
     </div>
   )
 }

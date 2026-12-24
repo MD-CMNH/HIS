@@ -242,7 +242,7 @@ function RxForm({ visitId, onAdded }: { visitId: string; onAdded: () => void }) 
         <label style={{ gridColumn: '1 / -1' }}>ยา
           <select value={drug} onChange={e => { setDrug(e.target.value); setReason('') }}>
             <option value="">— เลือกยา —</option>
-            {drugs.map(x => <option key={x.id} value={x.id}>{x.name} ({x.unit})</option>)}
+            {drugs.filter(x => x.active).map(x => <option key={x.id} value={x.id}>{x.name} ({x.unit})</option>)}
           </select>
         </label>
         <label>ครั้งละ<input type="number" min="0.25" step="0.25" value={dose} onChange={e => setDose(e.target.value)} /></label>

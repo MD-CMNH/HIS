@@ -33,11 +33,16 @@ export interface Patient {
   allergy_status: 'none' | 'yes'
   line_name: string | null
   line_proxy: boolean
+  address: string | null
+  contact_name: string | null
+  contact_relation: string | null
+  contact_phone: string | null
 }
 
 // Document of a patient before it was changed
 export interface IdHistory extends Pick<Patient, 'id_type' | 'cid' | 'passport_no' | 'passport_country' | 'no_id_reason' | 'dob' | 'dob_year_only'> {
   id: number
+  full_name: string | null
   changed_by: string | null
   changed_at: string
 }
@@ -84,6 +89,8 @@ export interface Drug {
   grp: string
   price: number
   reorder_level: number
+  barcode: string | null
+  active: boolean
 }
 
 export interface Lot { id: number; drug_id: number; lot: string; exp: string; qty: number }

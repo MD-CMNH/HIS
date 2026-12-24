@@ -134,7 +134,7 @@ export function IdDocEditor({ p, onDone, onCancel }: { p: Patient; onDone: (p: P
       </div>
       {old.length > 0 && <>
         <h4>ข้อมูลเดิมก่อนแก้ไข</h4>
-        <ul>{old.map(h => <li key={h.id}>{docText(h)} · {h.dob_year_only ? `เกิดปี ${Number(h.dob.slice(0, 4)) + 543}` : `เกิด ${thDate(h.dob)}`}
+        <ul>{old.map(h => <li key={h.id}>{h.full_name && `${h.full_name} · `}{docText(h)} · {h.dob_year_only ? `เกิดปี ${Number(h.dob.slice(0, 4)) + 543}` : `เกิด ${thDate(h.dob)}`}
           <span className="mut"> · แก้โดย {h.changed_by} {thDateTime(h.changed_at)}</span></li>)}</ul>
       </>}
     </form>

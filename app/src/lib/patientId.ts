@@ -82,9 +82,13 @@ export function patientFilter(q: string): string {
   return or.join(',')
 }
 
+/** Name of an allergy code: g:<group>, d:<drug code>, t:<typed by hand> */
+export const agentName = (a: string, drugs: Drug[], groups: DrugGroup[]) =>
+  a.startsWith('t:') ? a.slice(2)
+    : (a.startsWith('g:') ? groups.find(g => g.code === a.slice(2))?.name : drugs.find(x => x.code === a.slice(2))?.name) ?? a
+
 /** The allergy line of a printed sheet */
 export function allergyText(p: Pick<Patient, 'allergy_status'>, rows: { agent: string; reaction: string | null }[], drugs: Drug[], groups: DrugGroup[]): string {
-  const name = (a: string) => (a.startsWith('g:') ? groups.find(g => g.code === a.slice(2))?.name : drugs.find(x => x.code === a.slice(2))?.name) ?? a
   return p.allergy_status === 'none' ? 'ไม่มีประวัติแพ้ยา (ซักแล้ว)'
-    : rows.length ? rows.map(a => `${name(a.agent)}${a.reaction ? ` (${a.reaction})` : ''}`).join(', ') : 'มีประวัติแพ้ยา แต่ยังไม่ได้ระบุยา'
+    : rows.length ? rows.map(a => `${agentName(a.agent, drugs, groups)}${a.reaction ? ` (${a.reaction})` : ''}`).join(', ') : 'มีประวัติแพ้ยา แต่ยังไม่ได้ระบุยา'
 }

@@ -6,6 +6,8 @@ import { bkkToday, cidOk, errMsg, RIGHTS_TH, STATUS_TH, thDate, thDateTime, thDa
 const PRINT_KEY = 'his.counter.print'
 import { ageTh, docArgs, docBadge, docError, docText, emptyDoc, patientFilter, type IdDoc } from '../lib/patientId'
 import { DobField, IdDocEditor, IdDocFields } from '../components/IdDocFields'
+import { AgentPicker, agentOk } from '../components/Allergies'
+import PatientEdit from '../components/PatientEdit'
 import { ReaderBar } from '../components/CardReader'
 import { cardDiff, cardDoc, cardName, takeCard, useCardReader, type ThaiCard } from '../lib/cardReader'
 import { TicketPaper } from '../components/TicketPaper'
@@ -122,6 +124,7 @@ function CardCheck({ c, p }: { c: ThaiCard; p: Patient }) {
 function PatientDetail({ p, onChange }: { p: Patient; onChange: (p: Patient) => void }) {
   const { can } = useApp()
   const [editId, setEditId] = useState(false)
+  const [edit, setEdit] = useState(false)
   const [ticket, setTicket] = useState<Visit | null>(null)
   const [appts, setAppts] = useState<Appointment[]>([])
   const [moving, setMoving] = useState<string | null>(null)
@@ -175,11 +178,17 @@ function PatientDetail({ p, onChange }: { p: Patient; onChange: (p: Patient) => 
 
   return (
     <>
-      <PatientBanner key={`${p.id_type}${p.cid}${p.passport_no}${p.dob}`} patientId={p.id} context="registration" />
+      <PatientBanner key={[p.id_type, p.cid, p.passport_no, p.dob, p.full_name, p.sex, p.phone, p.rights].join()} patientId={p.id} context="registration" />
       <div className="row">
         <span className="mut">{docText(p)}</span>
-        {front && !editId && <button className={p.id_type === 'none' ? '' : 'link'} onClick={() => setEditId(true)}>{p.id_type === 'none' ? 'เพิ่มเอกสาร' : 'แก้ไขเอกสาร'}</button>}
+        {front && !editId && <button className={p.id_type === 'none' ? '' : 'link'} onClick={() => { setEdit(false); setEditId(true) }}>{p.id_type === 'none' ? 'เพิ่มเอกสาร' : 'แก้ไขเอกสาร'}</button>}
+        {front && !edit && <button className="link" onClick={() => { setEditId(false); setEdit(true); setOk('') }}>แก้ข้อมูลผู้ป่วย</button>}
       </div>
+      {(p.address || p.contact_name || p.contact_phone) && !edit && <p className="mut" style={{ margin: '4px 0' }}>
+        {p.address && <>ที่อยู่ {p.address}<br /></>}
+        {(p.contact_name || p.contact_phone) && <>ผู้ติดต่อฉุกเฉิน {[p.contact_name, p.contact_relation && `(${p.contact_relation})`, p.contact_phone && `โทร ${p.contact_phone}`].filter(Boolean).join(' ')}</>}
+      </p>}
+      {edit && <PatientEdit p={p} onCancel={() => setEdit(false)} onDone={n => { setEdit(false); setOk('บันทึกข้อมูลผู้ป่วยแล้ว'); onChange(n) }} />}
       {editId && <IdDocEditor p={p} onCancel={() => setEditId(false)} onDone={n => { setEditId(false); setOk('บันทึกเอกสารแล้ว'); onChange(n) }} />}
       {reception && (
         <div className="row">
@@ -241,7 +250,6 @@ function PatientDetail({ p, onChange }: { p: Patient; onChange: (p: Patient) => 
 interface AllergyIn { agent: string; reaction: string }
 
 function Register({ cid = '', card, onDone, onUse }: { cid?: string; card?: ThaiCard | null; onDone: (p: Patient) => void; onUse: (p: Patient) => void }) {
-  const { drugs, groups } = useApp()
   const [f, setF] = useState({ full_name: card ? cardName(card) : '', dob: card?.dob ?? '', dob_year_only: !!card?.dob_year_only, sex: card?.sex || 'F', phone: '', rights: 'cash', line_name: '', line_proxy: false })
   const [status, setStatus] = useState<'' | 'none' | 'yes'>('')
   const [al, setAl] = useState<AllergyIn[]>([{ agent: '', reaction: '' }])
@@ -258,7 +266,7 @@ function Register({ cid = '', card, onDone, onUse }: { cid?: string; card?: Thai
     const bad = docError(doc) || (f.dob ? '' : 'กรอกวันเกิดหรือปีเกิด')
     if (bad) { setErr(bad); return }
     if (!status) { setErr('ต้องถามและบันทึกประวัติแพ้ยาทุกครั้ง'); return }
-    const list = al.filter(a => a.agent && a.reaction.trim())
+    const list = al.filter(a => agentOk(a.agent) && a.reaction.trim())
     if (status === 'yes' && !list.length) { setErr('ระบุยาที่แพ้และอาการอย่างน้อย 1 รายการ'); return }
     setBusy(true); setErr('')
     const { data, error } = await supabase.rpc('register_patient', {
@@ -301,13 +309,7 @@ function Register({ cid = '', card, onDone, onUse }: { cid?: string; card?: Thai
         <label className="radio"><input type="radio" name="al" checked={status === 'yes'} onChange={() => setStatus('yes')} />มีประวัติแพ้ยา</label>
         {status === 'yes' && al.map((a, i) => (
           <div key={i} className="g">
-            <label>ยา / กลุ่มยาที่แพ้
-              <select value={a.agent} onChange={e => setAl(x => x.map((y, j) => j === i ? { ...y, agent: e.target.value } : y))}>
-                <option value="">— เลือก —</option>
-                <optgroup label="กลุ่มยา">{groups.map(g => <option key={g.code} value={'g:' + g.code}>{g.name}</option>)}</optgroup>
-                <optgroup label="ยาเฉพาะตัว">{drugs.map(d => <option key={d.id} value={'d:' + d.code}>{d.name}</option>)}</optgroup>
-              </select>
-            </label>
+            <AgentPicker value={a.agent} onChange={agent => setAl(x => x.map((y, j) => j === i ? { ...y, agent } : y))} />
             <label>อาการ<input value={a.reaction} onChange={e => setAl(x => x.map((y, j) => j === i ? { ...y, reaction: e.target.value } : y))} /></label>
           </div>
         ))}
